@@ -27,3 +27,6 @@ export const EXPECTED = {
 	// opus 5.5 fast (2×): (10×$4 + 1000×$20) × 2
 	msg_B3: 0.04008,
 } as const;
+
+/** Session A's cost-state reports $0.01 more Haiku than its transcripts: background calls. */
+export const BACKGROUND_A = 0.01;

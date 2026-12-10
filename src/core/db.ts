@@ -4,10 +4,11 @@ import path from "node:path";
 import { type Database, loadSqlite } from "../utils/sqlite.js";
 import { cacheDir } from "./paths.js";
 import { eventCost, pricingVersion } from "./pricing.js";
+import { reconcileSessions } from "./reconcile.js";
 import type { UsageEvent } from "./types.js";
 
 /** Bump when the schema OR parsing rules change: the cache is then rebuilt from the logs. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const defaultDbPath = (): string =>
 	path.join(cacheDir(), "index.sqlite");
@@ -43,17 +44,33 @@ CREATE TABLE IF NOT EXISTS events (
 	web INTEGER NOT NULL,
 	fast INTEGER NOT NULL,
 	-- USD at index time; NULL = unknown model. Re-priced when pricing.json changes.
-	cost REAL
+	cost REAL,
+	-- 1 = not a transcript response: Claude Code's reported cost minus what transcripts show
+	-- (background calls such as titles and summaries). Rebuilt by core/reconcile.ts.
+	background INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id);
 -- Covering index: period totals are answered from the index alone (no table scan).
-CREATE INDEX IF NOT EXISTS events_totals ON events (ts, input, output, cw5m, cw1h, cr, cost);
+CREATE INDEX IF NOT EXISTS events_totals ON events (ts, input, output, cw5m, cw1h, cr, cost, background);
 CREATE TABLE IF NOT EXISTS sessions (
 	session_id TEXT PRIMARY KEY,
-	title TEXT,
-	cc_cost REAL
+	title TEXT
 );
+-- Claude Code's own totals (cost-state records): one row per session, process start, and model.
+CREATE TABLE IF NOT EXISTS reported (
+	session_id TEXT NOT NULL,
+	start_time INTEGER NOT NULL,
+	model TEXT NOT NULL,
+	cost REAL NOT NULL,
+	input INTEGER NOT NULL,
+	output INTEGER NOT NULL,
+	cw5m INTEGER NOT NULL,
+	cw1h INTEGER NOT NULL,
+	cr INTEGER NOT NULL,
+	web INTEGER NOT NULL,
+	PRIMARY KEY (session_id, start_time, model)
+) WITHOUT ROWID;
 `;
 
 /** Opens (creating if needed) the index. Rebuilds it when SCHEMA_VERSION changed. */
@@ -67,7 +84,7 @@ export function openDb(dbPath = defaultDbPath()): Database {
 	const version = readVersion(db);
 	if (version !== null && version !== SCHEMA_VERSION) {
 		db.exec(
-			"DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS sessions;",
+			"DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS reported;",
 		);
 	}
 	db.exec(SCHEMA);
@@ -90,6 +107,7 @@ function repriceIfNeeded(db: Database): void {
 	try {
 		for (const e of queryEvents(db, { from: 0, to: Number.MAX_SAFE_INTEGER }))
 			update.run(eventCost(e), e.key);
+		reconcileSessions(db); // background amounts depend on transcript costs
 		db.prepare(
 			"INSERT OR REPLACE INTO meta (key, value) VALUES ('pricing_version', ?)",
 		).run(current);
@@ -134,6 +152,8 @@ export interface EventFilter {
 	/** Case-insensitive substring match on the project path or encoded dir. */
 	project?: string;
 	sessionId?: string;
+	/** Include background-call cost from Claude Code's own totals (default true). */
+	background?: boolean;
 }
 
 interface EventRow {
@@ -154,8 +174,9 @@ interface EventRow {
 	fast: number;
 }
 
+/** Transcript responses only (never the background rows). */
 export function queryEvents(db: Database, f: EventFilter): UsageEvent[] {
-	const { sql, params } = whereClause(f);
+	const { sql, params } = whereClause({ ...f, background: false });
 	const rows = db
 		.prepare(`SELECT * FROM events WHERE ${sql} ORDER BY ts`)
 		.all(...params) as unknown as EventRow[];
@@ -184,24 +205,29 @@ function rowToEvent(r: EventRow): UsageEvent {
 
 export interface SessionMeta {
 	title: string | null;
-	/** Claude Code's own reported total (cost-state), if it wrote one. */
+	/** Claude Code's own reported total (sum over its processes), if it wrote one. */
 	reportedCost: number | null;
 }
 
 export function sessionMeta(db: Database): Map<string, SessionMeta> {
-	const rows = db
-		.prepare("SELECT session_id, title, cc_cost FROM sessions")
-		.all() as {
+	const out = new Map<string, SessionMeta>();
+	const titles = db.prepare("SELECT session_id, title FROM sessions").all() as {
 		session_id: string;
 		title: string | null;
-		cc_cost: number | null;
 	}[];
-	return new Map(
-		rows.map((r) => [
-			r.session_id,
-			{ title: r.title, reportedCost: r.cc_cost },
-		]),
-	);
+	for (const r of titles)
+		out.set(r.session_id, { title: r.title, reportedCost: null });
+	const costs = db
+		.prepare(
+			"SELECT session_id, SUM(cost) AS cost FROM reported GROUP BY session_id",
+		)
+		.all() as { session_id: string; cost: number }[];
+	for (const r of costs) {
+		const m = out.get(r.session_id) ?? { title: null, reportedCost: null };
+		m.reportedCost = r.cost;
+		out.set(r.session_id, m);
+	}
+	return out;
 }
 
 export interface FileState {
@@ -241,8 +267,10 @@ export interface AggregateRow {
 	cacheWrite5mTokens: number;
 	cacheWrite1hTokens: number;
 	cacheReadTokens: number;
-	/** Sum of known costs. */
+	/** Sum of known costs, background included. */
 	cost: number;
+	/** Part of cost that is background calls (Claude Code's totals minus transcripts). */
+	backgroundCost: number;
 	/** Responses whose model has no known price. */
 	unknownCostEvents: number;
 	events: number;
@@ -271,6 +299,7 @@ function whereClause(f: EventFilter): {
 		where.push("session_id = ?");
 		params.push(f.sessionId);
 	}
+	if (f.background === false) where.push("background = 0");
 	return { sql: where.join(" AND "), params };
 }
 
@@ -286,7 +315,8 @@ export function aggregate(
 		.prepare(
 			`SELECT CAST(${key} AS TEXT) AS key,
 				SUM(input) AS i, SUM(output) AS o, SUM(cw5m) AS w5, SUM(cw1h) AS w1, SUM(cr) AS r,
-				COALESCE(SUM(cost), 0) AS cost, SUM(cost IS NULL) AS unknown, COUNT(*) AS n,
+				COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(cost * background), 0) AS bg,
+				SUM(cost IS NULL) AS unknown, SUM(1 - background) AS n,
 				MAX(ts) AS last${by === "session" ? ", MAX(project) AS project" : ""}
 			FROM events WHERE ${sql}${by === "none" ? "" : ` GROUP BY ${key}`}`,
 		)
@@ -298,13 +328,14 @@ export function aggregate(
 		w1: number;
 		r: number;
 		cost: number;
+		bg: number;
 		unknown: number;
-		n: number;
+		n: number | null;
 		last: number;
 		project: string;
 	}[];
 	return rows
-		.filter((r) => r.n > 0)
+		.filter((r) => (r.n ?? 0) > 0 || r.cost > 0)
 		.map((r) => ({
 			key: r.key,
 			inputTokens: r.i,
@@ -313,8 +344,9 @@ export function aggregate(
 			cacheWrite1hTokens: r.w1,
 			cacheReadTokens: r.r,
 			cost: r.cost,
+			backgroundCost: r.bg,
 			unknownCostEvents: r.unknown,
-			events: r.n,
+			events: r.n ?? 0,
 			lastActive: r.last,
 			project: r.project ?? "",
 		}));

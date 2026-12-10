@@ -10,7 +10,7 @@ export interface StatusInput {
 	cwd?: string;
 	model?: { id?: string; display_name?: string };
 	workspace?: { current_dir?: string; project_dir?: string };
-	cost?: { total_cost_usd?: number };
+	cost?: { total_cost_usd?: number; total_duration_ms?: number };
 	context_window?: {
 		context_window_size?: number;
 		used_percentage?: number | null;
@@ -22,6 +22,7 @@ export interface StatusInput {
 	};
 	rate_limits?: {
 		five_hour?: { used_percentage?: number; resets_at?: number };
+		seven_day?: { used_percentage?: number; resets_at?: number };
 	};
 	worktree?: { branch?: string };
 }
@@ -34,8 +35,10 @@ export interface StatusData {
 	todayCost: number | null | "pending";
 	contextPct: number | null;
 	branch: string | null;
-	/** 5-hour rate-limit window usage (Pro/Max only). */
+	/** 5-hour rate-limit window usage. Shown whenever Claude Code sends it (subscription plans); no plan check here. */
 	rateLimitPct: number | null;
+	/** 7-day rate-limit window usage. Shown whenever Claude Code sends it (subscription plans); no plan check here. */
+	weekLimitPct: number | null;
 }
 
 export function parseInput(raw: string): StatusInput {
@@ -122,6 +125,28 @@ export function todayCost(db: Database, now = new Date()): number {
 	return row.cost;
 }
 
+/**
+ * The current session's spend that the index hasn't caught up with yet, so "today" is live.
+ * Claude Code's stdin total covers this process only (it restarts at 0 on /resume), so it is
+ * compared with what the index holds for the session since the process started.
+ */
+export function unindexedSessionCost(
+	db: Database,
+	input: StatusInput,
+	now = new Date(),
+): number {
+	const total = num(input.cost?.total_cost_usd);
+	if (!input.session_id || total === null || total <= 0) return 0;
+	const duration = num(input.cost?.total_duration_ms);
+	const since = duration !== null ? now.getTime() - duration : 0;
+	const row = db
+		.prepare(
+			"SELECT COALESCE(SUM(cost), 0) AS cost FROM events WHERE session_id = ? AND ts >= ?",
+		)
+		.get(input.session_id, since) as { cost: number };
+	return Math.max(0, total - row.cost);
+}
+
 export function gather(
 	input: StatusInput,
 	db: Database | null,
@@ -130,7 +155,7 @@ export function gather(
 	let today: StatusData["todayCost"] = "pending";
 	if (db) {
 		try {
-			today = todayCost(db, now);
+			today = todayCost(db, now) + unindexedSessionCost(db, input, now);
 		} catch {
 			today = null;
 		}
@@ -144,5 +169,6 @@ export function gather(
 			input.worktree?.branch ||
 			gitBranch(input.workspace?.current_dir || input.cwd),
 		rateLimitPct: num(input.rate_limits?.five_hour?.used_percentage),
+		weekLimitPct: num(input.rate_limits?.seven_day?.used_percentage),
 	};
 }

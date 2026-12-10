@@ -191,13 +191,38 @@ write(`${PROJ_A}/${SID_A}.jsonl`, [
 	{
 		type: "cost-state",
 		sessionId: SID_A,
-		totalCostUSD: 0.5,
+		// Opus matches the transcripts exactly; Haiku includes $0.01 of background calls
+		// (100K input tokens) that never reach a transcript.
+		totalCostUSD: 0.23551,
 		totalDuration: 1000,
 		totalAPIDuration: 500,
 		totalLinesAdded: 0,
 		totalLinesRemoved: 0,
 		startTime: 1795000000000,
-		modelUsage: {},
+		modelUsage: {
+			"claude-opus-5-5": {
+				inputTokens: 15,
+				outputTokens: 1500,
+				thinkingTokens: 150,
+				cacheReadInputTokens: 50000,
+				cacheCreationInputTokens: 12000,
+				cacheCreationEphemeral5mInputTokens: 2000,
+				cacheCreationEphemeral1hInputTokens: 10000,
+				webSearchRequests: 0,
+				costUSD: 0.13006,
+			},
+			"claude-haiku-5-5": {
+				inputTokens: 251000,
+				outputTokens: 300,
+				thinkingTokens: 30,
+				cacheReadInputTokens: 0,
+				cacheCreationInputTokens: 0,
+				cacheCreationEphemeral5mInputTokens: 0,
+				cacheCreationEphemeral1hInputTokens: 0,
+				webSearchRequests: 2,
+				costUSD: 0.10545,
+			},
+		},
 		hasUnknownModelCost: false,
 	},
 ]);

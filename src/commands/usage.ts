@@ -10,6 +10,7 @@ import {
 	toSummary,
 } from "../core/report.js";
 import { c as pc } from "../utils/colors.js";
+import { readConfig } from "../utils/config.js";
 import {
 	ALL_TIME,
 	dayKey,
@@ -33,6 +34,7 @@ export interface UsageOptions {
 	json?: boolean;
 	claudeDir?: string;
 	verbose?: boolean;
+	transcriptsOnly?: boolean;
 }
 
 export function registerUsage(program: Command): void {
@@ -54,6 +56,10 @@ export function registerUsage(program: Command): void {
 		)
 		.option("--json", "machine-readable output")
 		.option(
+			"--transcripts-only",
+			"leave out background calls that Claude Code reports but doesn't log",
+		)
+		.option(
 			"--claude-dir <path>",
 			"Claude Code data folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)",
 		)
@@ -70,8 +76,10 @@ Examples:
   $ cctab usage --project my-app --json
 
 --by day defaults to the last 30 days; other views default to all time.
-Costs are estimates at API list prices, from your local Claude Code logs.
-On a Pro/Max plan you pay a flat fee; cctab shows the API-equivalent value.`,
+Costs are at API list prices, from your local Claude Code logs, and include Claude
+Code's background calls (titles, summaries) taken from its own session totals.
+On a subscription plan you pay a flat fee: set planMonthlyUSD (see \`cctab config\`)
+to compare this month's API-equivalent value with what you pay.`,
 		)
 		.action(async (opts: UsageOptions) => {
 			const out = await runUsage(opts);
@@ -106,11 +114,13 @@ export async function runUsage(
 		quiet: opts.json,
 	});
 	try {
+		const background = !opts.transcriptsOnly;
 		if (!by) {
-			const periods = periodSummaries(db, opts.project, now);
+			const periods = periodSummaries(db, opts.project, now, background);
+			const plan = planComparison(db, opts.project, now, background);
 			return opts.json
-				? JSON.stringify(periodsJson(periods), null, 2)
-				: renderPeriods(periods, width);
+				? JSON.stringify(periodsJson(periods, plan), null, 2)
+				: renderPeriods(periods, width, plan);
 		}
 		const titles =
 			by === "session"
@@ -118,7 +128,11 @@ export async function runUsage(
 				: undefined;
 		const rows = buildRows(
 			by,
-			aggregate(db, { ...range, project: opts.project }, SQL_GROUP[by]),
+			aggregate(
+				db,
+				{ ...range, project: opts.project, background },
+				SQL_GROUP[by],
+			),
 			titles,
 		);
 		if (opts.json) return JSON.stringify(groupedJson(by, range, rows), null, 2);
@@ -150,12 +164,38 @@ export function periodSummaries(
 	db: Database,
 	project: string | undefined,
 	now: Date,
+	background = true,
 ): PeriodSummary[] {
 	return PERIODS.map(([label, days]) => {
 		const range = days ? lastDays(days, now) : ALL_TIME;
-		const [row] = aggregate(db, { ...range, project });
+		const [row] = aggregate(db, { ...range, project, background });
 		return [label, row ? toSummary(row) : emptySummary()];
 	});
+}
+
+export interface PlanComparison {
+	monthlyUSD: number;
+	/** API-equivalent cost since the 1st of this month. */
+	monthToDate: number;
+}
+
+/** Only when planMonthlyUSD is configured. */
+function planComparison(
+	db: Database,
+	project: string | undefined,
+	now: Date,
+	background: boolean,
+): PlanComparison | null {
+	const monthlyUSD = readConfig().planMonthlyUSD;
+	if (!monthlyUSD) return null;
+	const from = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+	const [row] = aggregate(db, {
+		from,
+		to: Number.MAX_SAFE_INTEGER,
+		project,
+		background,
+	});
+	return { monthlyUSD, monthToDate: row?.cost ?? 0 };
 }
 
 // ── rendering ──────────────────────────────────────────────────────────────
@@ -189,16 +229,29 @@ function tokenCells(s: CostSummary): string[] {
 
 const style = { header: pc.bold, dim: pc.dim, bold: pc.bold };
 
-function footnotes(all: CostSummary): string {
+function footnotes(all: CostSummary, plan?: PlanComparison | null): string {
 	const notes: string[] = [];
+	if (plan) {
+		const x = plan.monthToDate / plan.monthlyUSD;
+		notes.push(
+			`This month: ${formatCost(plan.monthToDate)} at API prices on your ${formatCost(plan.monthlyUSD)}/month plan (${x >= 10 ? x.toFixed(0) : x.toFixed(1)}× its price).`,
+		);
+	}
 	if (all.unknownCostEvents > 0) {
 		const n = all.unknownCostEvents;
 		notes.push(
 			`* excludes ${n} response${n === 1 ? "" : "s"} from models without a known price (tokens are counted)`,
 		);
 	}
+	if (all.backgroundCost > 0) {
+		notes.push(
+			`Includes ${formatCost(all.backgroundCost)} of background calls (titles, summaries) from Claude Code's own totals.`,
+		);
+	}
 	notes.push(
-		"Estimates at API list prices from local logs. Plan subscribers see the API-equivalent value.",
+		plan
+			? "At API list prices from local logs."
+			: "At API list prices from local logs. On a subscription plan, set planMonthlyUSD to compare (cctab config).",
 	);
 	return `\n${notes.map((n) => pc.dim(n)).join("\n")}`;
 }
@@ -206,6 +259,7 @@ function footnotes(all: CostSummary): string {
 export function renderPeriods(
 	periods: PeriodSummary[],
 	width = outputWidth(),
+	plan?: PlanComparison | null,
 ): string {
 	const allTime = periods.at(-1)?.[1] ?? emptySummary();
 	if (allTime.events === 0) return emptyMessage();
@@ -214,7 +268,9 @@ export function renderPeriods(
 		...tokenColumns,
 	];
 	const rows = periods.map(([label, s]) => [label, ...tokenCells(s)]);
-	return renderTable(columns, rows, { width, style }) + footnotes(allTime);
+	return (
+		renderTable(columns, rows, { width, style }) + footnotes(allTime, plan)
+	);
 }
 
 export function renderGrouped(
@@ -270,6 +326,7 @@ function summaryJson(s: CostSummary) {
 		cost:
 			s.events > 0 && s.unknownCostEvents === s.events ? null : round(s.cost),
 		costComplete: s.unknownCostEvents === 0,
+		backgroundCost: round(s.backgroundCost),
 		responses: s.events,
 		unknownPriceResponses: s.unknownCostEvents,
 		tokens: {
@@ -286,9 +343,17 @@ const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const iso = (ms: number) =>
 	ms <= 0 || ms >= Number.MAX_SAFE_INTEGER ? null : new Date(ms).toISOString();
 
-function periodsJson(periods: PeriodSummary[]) {
+function periodsJson(periods: PeriodSummary[], plan: PlanComparison | null) {
 	return {
 		currency: "USD",
+		...(plan
+			? {
+					plan: {
+						monthlyUSD: plan.monthlyUSD,
+						monthToDateCost: round(plan.monthToDate),
+					},
+				}
+			: {}),
 		periods: periods.map(([label, s]) => ({
 			period: label,
 			...summaryJson(s),

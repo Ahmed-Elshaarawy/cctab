@@ -29,10 +29,12 @@ const ORDER: SegmentName[] = [
 	"sessionCost",
 	"todayCost",
 	"rateLimit",
+	"weekLimit",
 	"branch",
 ];
 const DROP_ORDER: SegmentName[] = [
 	"branch",
+	"weekLimit",
 	"rateLimit",
 	"model",
 	"context",
@@ -121,6 +123,16 @@ export function buildSegments(
 						tone: pctTone(d.rateLimitPct),
 					});
 				break;
+			case "weekLimit":
+				if (d.weekLimitPct !== null)
+					out.push({
+						name,
+						label: "7d",
+						value: `${Math.round(d.weekLimitPct)}%`,
+						emoji: "📆",
+						tone: pctTone(d.weekLimitPct),
+					});
+				break;
 			case "branch":
 				if (d.branch)
 					out.push({
@@ -180,7 +192,9 @@ function minimal(segs: Segment[], p: Paint): string {
 					: p.fg(TONE_FG[s.tone], s.value);
 			if (s.name === "model") return p.bold(value);
 			if (!s.label) return value;
-			return s.name === "context" || s.name === "rateLimit"
+			return s.name === "context" ||
+				s.name === "rateLimit" ||
+				s.name === "weekLimit"
 				? `${p.dim(s.label)} ${value}`
 				: `${value} ${p.dim(s.label)}`;
 		})
@@ -215,6 +229,7 @@ const PL_BG: Record<SegmentName, number> = {
 	sessionCost: 29,
 	todayCost: 22,
 	rateLimit: 238,
+	weekLimit: 236,
 	branch: 54,
 };
 const PL_TONE_BG: Record<Tone, number | null> = {

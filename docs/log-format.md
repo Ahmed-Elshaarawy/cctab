@@ -147,8 +147,16 @@ Claude Code periodically writes its own running session total:
      "webSearchRequests", "costUSD" } } }
 ```
 
-It usually appears several times per session; the last one is the cumulative total. It has **no per-message timestamps**, so it can't drive per-day reports. It is
-useful for validation and for an optional "reported by Claude Code" column.
+It usually appears several times per session; within one Claude Code process the last one is the
+cumulative total. Totals **restart at 0 for each new process** (e.g. after `/resume`), with a new
+`startTime`, so a session's total is the sum over its `startTime`s (observed on real data).
+`modelUsage` gives tokens and `costUSD` per model; `cacheCreationInputTokens` = 5m + 1h writes.
+It has **no per-message timestamps**.
+
+How cctab uses it (`core/reconcile.ts`): per session and model, reported cost minus transcript cost
+(never negative) is stored as "background" rows, spread over the session's UTC days by its
+transcript cost. `cctab prices` (`core/price-check.ts`) prices `modelUsage` tokens with
+pricing.json and compares with `costUSD`.
 
 ### Validation result
 
@@ -246,7 +254,7 @@ Implications:
 ## 8. Uncertainties and open questions
 
 1. Background API calls are absent from transcripts, so usage reports are a 1–5% lower bound (see §5).
-2. `cost-state` across `/resume`: whether it resets or accumulates is **UNCERTAIN**. The docs say stdin
+2. `cost-state` across `/resume`: it **resets** (new `startTime`, total from 0), seen on real data. The docs say stdin
    `cost.total_cost_usd` "resets to $0 when `/clear` starts a new session".
 3. Fast-mode and tiered-pricing details are doc-derived and unobserved (see §6).
 4. Some records carry both `sessionId` and `session_id`. Read `sessionId` first.

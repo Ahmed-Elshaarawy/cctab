@@ -28,6 +28,7 @@ Just want a report? `npx cctab usage` works without installing.
 | `cctab usage --since 2026-11-01 --project api --json` | Filter and export                                                   |
 | `cctab statusline preview`                            | Every theme (minimal, powerline, emoji, mono) with sample data      |
 | `cctab statusline uninstall`                          | Remove it and restore your previous statusline                      |
+| `cctab prices`                                        | Check pricing.json against Claude Code's own cost figures           |
 | `cctab config`                                        | Show the config file and its values                                 |
 | `cctab sessions`                                      | Search, browse, resume, and export past sessions · _coming soon_    |
 | `cctab doctor`                                        | Find what bloats your context and CLAUDE.md · _coming soon_         |
@@ -42,6 +43,7 @@ Every command has `--help` with examples.
 
 ```json
 {
+	"planMonthlyUSD": null,
 	"statusline": {
 		"theme": "minimal",
 		"segments": {
@@ -50,7 +52,8 @@ Every command has `--help` with examples.
 			"todayCost": true,
 			"context": true,
 			"branch": true,
-			"rateLimit": true
+			"rateLimit": true,
+			"weekLimit": true
 		},
 		"dailyBudget": null
 	}
@@ -58,17 +61,25 @@ Every command has `--help` with examples.
 ```
 
 Set `dailyBudget` (USD) to turn today's cost yellow at 80% and red above it.
+Set `planMonthlyUSD` to what your Claude plan costs to compare it with this month's API-equivalent value.
+The `rateLimit` (5-hour) and `weekLimit` (7-day) segments appear whenever Claude Code sends them.
 `--claude-dir` or `CLAUDE_CONFIG_DIR` points cctab at a non-default Claude Code folder.
 
 ## How accurate is it?
 
 - **Session cost** comes straight from Claude Code, so it matches `/cost`.
-- **Everything else** is computed from your local transcripts at API list prices
-  ([pricing.json](pricing.json)). Responses are de-duplicated, subagent transcripts are included,
-  and cache writes and reads are priced separately. This is a lower bound, typically 1–5% under:
-  a few background calls (like title generation) are never written to transcripts.
+- **Today's cost** is live: the statusline adds what the current session spent since the index
+  last caught up.
+- **Reports** are computed from your local transcripts at API list prices
+  ([pricing.json](pricing.json)): responses de-duplicated, subagents included, cache writes and
+  reads priced separately. Claude Code also makes background calls (titles, summaries) that never
+  reach a transcript; cctab adds them from Claude Code's own per-session totals, so reports match
+  `/cost` for every session where Claude Code saved one. `--transcripts-only` leaves them out.
+- **Prices are checked on your own data:** `cctab prices` compares pricing.json with what Claude
+  Code computed for every model you used, including older models and fast mode.
 - Unknown models show their tokens with cost "unknown". cctab never guesses a price.
-- On a subscription plan these are API-equivalent numbers, not what you are billed.
+- On a subscription plan you pay a flat fee, so these are API-equivalent values. Set
+  `planMonthlyUSD` and `cctab usage` shows this month's value against your plan's price.
 
 ## Privacy
 

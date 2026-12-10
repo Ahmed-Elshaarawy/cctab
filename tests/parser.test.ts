@@ -153,8 +153,37 @@ describe("parseLine tolerance", () => {
 			),
 		).toEqual({
 			kind: "cost-state",
-			sessionId: "x",
-			totalCostUSD: 1.5,
+			reported: [
+				{
+					sessionId: "x",
+					startTime: 0,
+					model: "",
+					cost: 1.5,
+					inputTokens: 0,
+					outputTokens: 0,
+					cacheWrite5mTokens: 0,
+					cacheWrite1hTokens: 0,
+					cacheReadTokens: 0,
+					webSearchRequests: 0,
+				},
+			],
+		});
+		const withModels = parseLine(
+			'{"type":"cost-state","sessionId":"x","totalCostUSD":1,"startTime":5,"modelUsage":{"claude-opus-5-5":{"costUSD":1,"inputTokens":3,"cacheCreationInputTokens":30,"cacheCreationEphemeral1hInputTokens":10,"future":true}}}',
+			fakeFile,
+		);
+		expect(withModels).toMatchObject({
+			kind: "cost-state",
+			reported: [
+				{
+					startTime: 5,
+					model: "claude-opus-5-5",
+					cost: 1,
+					inputTokens: 3,
+					cacheWrite5mTokens: 20,
+					cacheWrite1hTokens: 10,
+				},
+			],
 		});
 		expect(
 			parseLine('{"type":"ai-title","sessionId":"x","aiTitle":"Hi"}', fakeFile),

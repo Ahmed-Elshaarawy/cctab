@@ -8,6 +8,7 @@ import {
 	readLines,
 } from "./parser.js";
 import { eventCost } from "./pricing.js";
+import { reconcileSessions } from "./reconcile.js";
 import type { LogFile } from "./types.js";
 
 export interface IndexResult {
@@ -55,9 +56,15 @@ export async function updateIndex(
 	const setTitle = db.prepare(
 		"INSERT INTO sessions (session_id, title) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET title = excluded.title",
 	);
-	const setReportedCost = db.prepare(
-		"INSERT INTO sessions (session_id, cc_cost) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET cc_cost = excluded.cc_cost",
-	);
+	// Totals only grow within a process; keep the largest in case records arrive out of order.
+	const setReported = db.prepare(`
+		INSERT INTO reported (session_id, start_time, model, cost, input, output, cw5m, cw1h, cr, web)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (session_id, start_time, model) DO UPDATE SET cost = excluded.cost,
+			input = excluded.input, output = excluded.output, cw5m = excluded.cw5m, cw1h = excluded.cw1h,
+			cr = excluded.cr, web = excluded.web
+		WHERE excluded.cost >= reported.cost`);
+	const touched = new Set<string>();
 
 	for (const [i, file] of files.entries()) {
 		opts.onProgress?.(i, files.length);
@@ -79,6 +86,7 @@ export async function updateIndex(
 		if (row && row.size === st.size && row.mtime_ms === st.mtimeMs) continue;
 
 		filesRead++;
+		touched.add(file.sessionId);
 		const rewritten = row !== undefined && st.size < row.offset;
 		let start = row && !rewritten ? row.offset : 0;
 		let invalid = row && !rewritten ? row.invalid_lines : 0;
@@ -127,7 +135,21 @@ export async function updateIndex(
 				} else if (p.kind === "title") {
 					setTitle.run(p.sessionId, p.title);
 				} else if (p.kind === "cost-state") {
-					setReportedCost.run(p.sessionId, p.totalCostUSD);
+					for (const r of p.reported) {
+						touched.add(r.sessionId);
+						setReported.run(
+							r.sessionId,
+							r.startTime,
+							r.model,
+							r.cost,
+							r.inputTokens,
+							r.outputTokens,
+							r.cacheWrite5mTokens,
+							r.cacheWrite1hTokens,
+							r.cacheReadTokens,
+							r.webSearchRequests,
+						);
+					}
 				} else if (p.kind === "invalid") {
 					invalid++;
 				}
@@ -142,6 +164,16 @@ export async function updateIndex(
 				start,
 				invalid,
 			);
+			db.exec("COMMIT");
+		} catch (err) {
+			db.exec("ROLLBACK");
+			throw err;
+		}
+	}
+	if (touched.size > 0) {
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			reconcileSessions(db, touched);
 			db.exec("COMMIT");
 		} catch (err) {
 			db.exec("ROLLBACK");

@@ -45,8 +45,11 @@ Key facts (details in `docs/log-format.md`):
 - **Dedup** by `message.id + requestId`: Claude Code writes one line per content block with
   repeated usage. A naive sum overstates cost by about 2.2×.
 - Never decode the encoded project dir name (it's lossy and truncated). Use the record's `cwd`.
-- Transcript-derived cost is a 1–5% lower bound (background calls aren't logged). For the
-  current session, the statusline uses `cost.total_cost_usd` from stdin.
+- Transcripts miss Claude Code's background calls (1–5% of cost). `core/reconcile.ts` adds them
+  as `background = 1` event rows from cost-state totals (per session, process, model). Background
+  rows have no tokens and aren't responses; rebuild them whenever transcript costs change.
+- The statusline's "today" = indexed today + the current session's stdin cost not yet indexed.
+- `cctab prices` checks pricing.json against cost-state; run it after editing prices.
 
 Statusline flow (`src/statusline/`): `run.ts` reads stdin → `data.ts` gathers (today's cost is one
 SQL SUM on the read-only index; git branch read from `.git/HEAD`, never spawn git) → `themes.ts`

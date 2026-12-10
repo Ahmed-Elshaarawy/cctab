@@ -14,10 +14,13 @@ export const SEGMENTS = [
 	"context",
 	"branch",
 	"rateLimit",
+	"weekLimit",
 ] as const;
 export type SegmentName = (typeof SEGMENTS)[number];
 
 export interface Config {
+	/** What your Claude plan costs per month (e.g. 20, 100, 200). Lets `usage` compare API value to it. */
+	planMonthlyUSD: number | null;
 	statusline: {
 		theme: ThemeName;
 		segments: Record<SegmentName, boolean>;
@@ -31,6 +34,7 @@ export interface Config {
 }
 
 export const DEFAULT_CONFIG: Config = {
+	planMonthlyUSD: null,
 	statusline: {
 		theme: "minimal",
 		segments: {
@@ -40,6 +44,7 @@ export const DEFAULT_CONFIG: Config = {
 			context: true,
 			branch: true,
 			rateLimit: true,
+			weekLimit: true,
 		},
 		dailyBudget: null,
 	},
@@ -50,6 +55,8 @@ export const configPath = (): string => path.join(configDir(), "config.json");
 /** Merges a parsed config file over the defaults, ignoring anything invalid. */
 export function normalizeConfig(raw: unknown): Config {
 	const out = structuredClone(DEFAULT_CONFIG);
+	const plan = (raw as { planMonthlyUSD?: unknown } | null)?.planMonthlyUSD;
+	if (typeof plan === "number" && plan > 0) out.planMonthlyUSD = plan;
 	const sl = (raw as { statusline?: Record<string, unknown> } | null)
 		?.statusline;
 	if (!sl || typeof sl !== "object") return out;

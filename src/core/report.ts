@@ -31,6 +31,7 @@ export function toSummary(a: AggregateRow): CostSummary {
 		cacheWrite1hTokens: a.cacheWrite1hTokens,
 		cacheReadTokens: a.cacheReadTokens,
 		cost: a.cost,
+		backgroundCost: a.backgroundCost,
 		unknownCostEvents: a.unknownCostEvents,
 		events: a.events,
 	};
@@ -45,6 +46,7 @@ export function mergeSummaries(rows: CostSummary[]): CostSummary {
 		t.cacheWrite1hTokens += s.cacheWrite1hTokens;
 		t.cacheReadTokens += s.cacheReadTokens;
 		t.cost += s.cost;
+		t.backgroundCost += s.backgroundCost;
 		t.unknownCostEvents += s.unknownCostEvents;
 		t.events += s.events;
 	}

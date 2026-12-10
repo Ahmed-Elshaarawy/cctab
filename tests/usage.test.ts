@@ -7,7 +7,7 @@ import { aggregate, openDb } from "../src/core/db.js";
 import { discoverLogFiles } from "../src/core/discover.js";
 import { updateIndex } from "../src/core/indexer.js";
 import { ALL_TIME } from "../src/utils/dates.js";
-import { EXPECTED, FIXTURE_CLAUDE_DIR } from "./helpers.js";
+import { BACKGROUND_A, EXPECTED, FIXTURE_CLAUDE_DIR } from "./helpers.js";
 
 // Fixture events fall on 2026-11-30, 12-01 and 12-05 (UTC; tests run with TZ=UTC).
 const now = new Date("2026-12-05T18:00:00Z");
@@ -20,9 +20,10 @@ beforeEach(() => {
 	);
 });
 
-const knownTotal = Object.values(
+const transcriptTotal = Object.values(
 	EXPECTED as Record<string, number | null>,
 ).reduce<number>((a, b) => a + (b ?? 0), 0);
+const knownTotal = transcriptTotal + BACKGROUND_A;
 
 describe("SQL aggregation", () => {
 	it("matches the per-response pricing math", async () => {
@@ -32,8 +33,11 @@ describe("SQL aggregation", () => {
 		await updateIndex(db, discoverLogFiles(FIXTURE_CLAUDE_DIR));
 		const [all] = aggregate(db, ALL_TIME);
 		expect(all?.cost).toBeCloseTo(knownTotal, 10);
+		expect(all?.backgroundCost).toBeCloseTo(BACKGROUND_A, 10);
 		expect(all?.unknownCostEvents).toBe(1);
-		expect(all?.events).toBe(7);
+		expect(all?.events).toBe(7); // background rows are not responses
+		const [transcripts] = aggregate(db, { ...ALL_TIME, background: false });
+		expect(transcripts?.cost).toBeCloseTo(transcriptTotal, 10);
 	});
 
 	it("re-prices stored costs when pricing.json changes", async () => {

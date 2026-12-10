@@ -7,6 +7,12 @@ import { renderStatusline } from "./themes.js";
 
 const STDIN_TIMEOUT_MS = 500;
 
+// CCTAB_TIMING=1: per-phase timings on stderr.
+const marks: [string, number][] = [];
+const mark = (name: string) => {
+	if (process.env.CCTAB_TIMING) marks.push([name, performance.now()]);
+};
+
 function readStdin(): Promise<string> {
 	if (process.stdin.isTTY) return Promise.resolve("");
 	return new Promise((resolve) => {
@@ -47,12 +53,20 @@ export async function runStatusline(
 ): Promise<string> {
 	let input: StatusInput = {};
 	try {
+		mark("start");
 		input = parseInput(await readStdin());
+		mark("stdin");
 		const config = readConfig();
+		mark("config");
 		const db = openDbReadOnly();
+		mark("open db");
 		try {
 			const data = gather(input, db);
-			startRefresh(planRefresh(db, input.transcript_path));
+			mark("gather");
+			const plan = planRefresh(db, input.transcript_path);
+			mark("plan");
+			startRefresh(plan);
+			mark(`refresh:${plan.kind}`);
 			return renderStatusline(data, {
 				theme: themeFromArgs(argv) ?? config.statusline.theme,
 				segments: config.statusline.segments,
@@ -79,9 +93,9 @@ export async function main(): Promise<void> {
 	const t0 = performance.now();
 	const line = await runStatusline();
 	process.stdout.write(`${line}\n`);
-	if (process.env.CCTAB_TIMING) {
-		process.stderr.write(
-			`cctab statusline: ${(performance.now() - t0).toFixed(1)} ms in our code, ${performance.now().toFixed(1)} ms since process start\n`,
-		);
-	}
+	if (process.env.CCTAB_TIMING) process.stderr.write(timing(t0));
+}
+
+function timing(t0: number): string {
+	return `cctab statusline: ${(performance.now() - t0).toFixed(1)} ms in our code, ${performance.now().toFixed(1)} ms since process start\n  ${marks.map(([n, t], i) => `${n} ${(t - (marks[i - 1]?.[1] ?? t0)).toFixed(1)}`).join(" · ")}\n`;
 }

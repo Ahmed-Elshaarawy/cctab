@@ -63,7 +63,7 @@ describe("updateIndex", () => {
 		await updateIndex(db, discoverLogFiles(claudeDir));
 		expect(sessionMeta(db).get(SID_A)).toEqual({
 			title: "Fixture session alpha",
-			reportedCost: 0.5,
+			reportedCost: 0.23551,
 		});
 	});
 

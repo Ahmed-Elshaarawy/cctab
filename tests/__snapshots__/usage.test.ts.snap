@@ -3,57 +3,62 @@
 exports[`cctab usage > --by day 1`] = `
 "Date          Cost  Input  Output  Cache write  Cache read  Tokens
 ──────────────────────────────────────────────────────────────────
-2026-11-30   $0.10     10      1K          10K         20K     31K
-2026-12-01   $0.12   151K     800           2K         30K    184K
+2026-11-30   $0.11     10      1K          10K         20K     31K
+2026-12-01   $0.13   151K     800           2K         30K    184K
 2026-12-05  $0.09*    210    3.1K           5K         50K   58.3K
 ──────────────────────────────────────────────────────────────────
-Total       $0.31*   151K    4.9K          17K        100K    273K
+Total       $0.32*   151K    4.9K          17K        100K    273K
 * excludes 1 response from models without a known price (tokens are counted)
-Estimates at API list prices from local logs. Plan subscribers see the API-equivalent value."
+Includes $0.01 of background calls (titles, summaries) from Claude Code's own totals.
+At API list prices from local logs. On a subscription plan, set planMonthlyUSD to compare (cctab config)."
 `;
 
 exports[`cctab usage > --by model 1`] = `
 "Model                 Cost  Input  Output  Cache write  Cache read  Tokens
 ──────────────────────────────────────────────────────────────────────────
 claude-opus-5-5      $0.17     25    2.5K          12K         50K   64.5K
-claude-haiku-5-5     $0.10   151K     300            0           0    151K
+claude-haiku-5-5     $0.11   151K     300            0           0    151K
 claude-sonnet-5-5    $0.05    100      2K           5K         50K   57.1K
 claude-future-9    unknown    100     100            0           0     200
 ──────────────────────────────────────────────────────────────────────────
-Total               $0.31*   151K    4.9K          17K        100K    273K
+Total               $0.32*   151K    4.9K          17K        100K    273K
 * excludes 1 response from models without a known price (tokens are counted)
-Estimates at API list prices from local logs. Plan subscribers see the API-equivalent value."
+Includes $0.01 of background calls (titles, summaries) from Claude Code's own totals.
+At API list prices from local logs. On a subscription plan, set planMonthlyUSD to compare (cctab config)."
 `;
 
 exports[`cctab usage > --by project 1`] = `
 "Project    Cost  Input  Output  Cache write  Cache read  Tokens
 ───────────────────────────────────────────────────────────────
-alpha     $0.23   151K    1.8K          12K         50K    215K
+alpha     $0.24   151K    1.8K          12K         50K    215K
 beta     $0.09*    210    3.1K           5K         50K   58.3K
 ───────────────────────────────────────────────────────────────
-Total    $0.31*   151K    4.9K          17K        100K    273K
+Total    $0.32*   151K    4.9K          17K        100K    273K
 * excludes 1 response from models without a known price (tokens are counted)
-Estimates at API list prices from local logs. Plan subscribers see the API-equivalent value."
+Includes $0.01 of background calls (titles, summaries) from Claude Code's own totals.
+At API list prices from local logs. On a subscription plan, set planMonthlyUSD to compare (cctab config)."
 `;
 
 exports[`cctab usage > --by session uses AI titles when present 1`] = `
 "Session                  Cost  Input  Output  Cache write  Cache read  Tokens  Project  Last active
 ───────────────────────────────────────────────────────────────────────────────────────────────────
-Fixture session alpha   $0.23   151K    1.8K          12K         50K    215K  alpha    2026-12-01
+Fixture session alpha   $0.24   151K    1.8K          12K         50K    215K  alpha    2026-12-01
 22222222               $0.09*    210    3.1K           5K         50K   58.3K  beta     2026-12-05
 ───────────────────────────────────────────────────────────────────────────────────────────────────
-Total                  $0.31*   151K    4.9K          17K        100K    273K
+Total                  $0.32*   151K    4.9K          17K        100K    273K
 * excludes 1 response from models without a known price (tokens are counted)
-Estimates at API list prices from local logs. Plan subscribers see the API-equivalent value."
+Includes $0.01 of background calls (titles, summaries) from Claude Code's own totals.
+At API list prices from local logs. On a subscription plan, set planMonthlyUSD to compare (cctab config)."
 `;
 
 exports[`cctab usage > default: today / 7d / 30d / all time 1`] = `
 "Period          Cost  Input  Output  Cache write  Cache read  Tokens
 ────────────────────────────────────────────────────────────────────
 Today         $0.09*    210    3.1K           5K         50K   58.3K
-Last 7 days   $0.31*   151K    4.9K          17K        100K    273K
-Last 30 days  $0.31*   151K    4.9K          17K        100K    273K
-All time      $0.31*   151K    4.9K          17K        100K    273K
+Last 7 days   $0.32*   151K    4.9K          17K        100K    273K
+Last 30 days  $0.32*   151K    4.9K          17K        100K    273K
+All time      $0.32*   151K    4.9K          17K        100K    273K
 * excludes 1 response from models without a known price (tokens are counted)
-Estimates at API list prices from local logs. Plan subscribers see the API-equivalent value."
+Includes $0.01 of background calls (titles, summaries) from Claude Code's own totals.
+At API list prices from local logs. On a subscription plan, set planMonthlyUSD to compare (cctab config)."
 `;

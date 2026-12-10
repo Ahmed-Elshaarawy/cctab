@@ -4,12 +4,12 @@ import {
 	AssistantRecordSchema,
 	CostStateSchema,
 } from "./schema.js";
-import type { LogFile, UsageEvent } from "./types.js";
+import type { LogFile, ReportedUsage, UsageEvent } from "./types.js";
 
 export type ParsedLine =
 	| { kind: "usage"; event: UsageEvent }
 	| { kind: "title"; sessionId: string; title: string }
-	| { kind: "cost-state"; sessionId: string; totalCostUSD: number }
+	| { kind: "cost-state"; reported: ReportedUsage[] }
 	/** A valid record we don't need (most lines). Not an error. */
 	| { kind: "ignored" }
 	/** Malformed JSON, or a usage-bearing record whose shape we couldn't read. Counted for --verbose. */
@@ -87,13 +87,40 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 	}
 	if (type === "cost-state") {
 		const r = CostStateSchema.safeParse(raw);
-		return r.success
-			? {
-					kind: "cost-state",
-					sessionId: r.data.sessionId,
-					totalCostUSD: r.data.totalCostUSD,
-				}
-			: IGNORED;
+		if (!r.success) return IGNORED;
+		const { sessionId, startTime, modelUsage, totalCostUSD } = r.data;
+		const models = Object.entries(modelUsage);
+		const reported: ReportedUsage[] = models.map(([model, u]) => {
+			// Old records may lack the 5m/1h split: count unsplit writes as 5m, like transcripts.
+			const w1h = u.cacheCreationEphemeral1hInputTokens;
+			return {
+				sessionId,
+				startTime,
+				model,
+				cost: u.costUSD,
+				inputTokens: u.inputTokens,
+				outputTokens: u.outputTokens,
+				cacheWrite5mTokens: Math.max(0, u.cacheCreationInputTokens - w1h),
+				cacheWrite1hTokens: w1h,
+				cacheReadTokens: u.cacheReadInputTokens,
+				webSearchRequests: u.webSearchRequests,
+			};
+		});
+		if (reported.length === 0) {
+			reported.push({
+				sessionId,
+				startTime,
+				model: "",
+				cost: totalCostUSD,
+				inputTokens: 0,
+				outputTokens: 0,
+				cacheWrite5mTokens: 0,
+				cacheWrite1hTokens: 0,
+				cacheReadTokens: 0,
+				webSearchRequests: 0,
+			});
+		}
+		return { kind: "cost-state", reported };
 	}
 	if (type === "ai-title") {
 		const r = AiTitleSchema.safeParse(raw);

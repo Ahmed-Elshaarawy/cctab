@@ -21,6 +21,23 @@ export interface UsageEvent {
 	fast: boolean;
 }
 
+/**
+ * Claude Code's own cumulative cost for one model in one process of a session (a cost-state record).
+ * model "" = an old record without a per-model breakdown (only the total is known).
+ */
+export interface ReportedUsage {
+	sessionId: string;
+	startTime: number;
+	model: string;
+	cost: number;
+	inputTokens: number;
+	outputTokens: number;
+	cacheWrite5mTokens: number;
+	cacheWrite1hTokens: number;
+	cacheReadTokens: number;
+	webSearchRequests: number;
+}
+
 /** A session log file found on disk. */
 export interface LogFile {
 	path: string;

@@ -348,6 +348,7 @@ export const SAMPLE: StatusData = {
 	contextPct: 42,
 	branch: "main",
 	rateLimitPct: 31,
+	weekLimitPct: 12,
 };
 
 const SAMPLE_HOT: StatusData = {
@@ -356,6 +357,7 @@ const SAMPLE_HOT: StatusData = {
 	todayCost: 61.02,
 	contextPct: 87,
 	rateLimitPct: 92,
+	weekLimitPct: 64,
 };
 
 export function renderPreview(color: boolean): string {

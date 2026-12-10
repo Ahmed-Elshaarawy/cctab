@@ -12,6 +12,7 @@ import {
 	gitBranch,
 	parseInput,
 	type StatusData,
+	unindexedSessionCost,
 } from "../src/statusline/data.js";
 import { planRefresh } from "../src/statusline/refresh.js";
 import { renderStatusline } from "../src/statusline/themes.js";
@@ -50,7 +51,12 @@ describe("themes", () => {
 	});
 
 	it("hides disabled and unavailable segments", () => {
-		const data: StatusData = { ...SAMPLE, branch: null, rateLimitPct: null };
+		const data: StatusData = {
+			...SAMPLE,
+			branch: null,
+			rateLimitPct: null,
+			weekLimitPct: null,
+		};
 		const line = renderStatusline(data, {
 			theme: "mono",
 			segments: { ...segments, model: false },
@@ -134,7 +140,60 @@ describe("today's cost from the index", () => {
 		);
 		await updateIndex(db, discoverLogFiles(FIXTURE_CLAUDE_DIR));
 		const data = gather({}, db, new Date("2026-12-01T20:00:00Z"));
-		expect(data.todayCost).toBeCloseTo(0.02602 + 0.0202 + 0.07525, 10);
+		// Dec 1 (UTC) holds 0.12147 of session A's 0.22551 transcript cost, so it gets that share of
+		// the $0.01 background cost.
+		const day = 0.02602 + 0.0202 + 0.07525;
+		expect(data.todayCost).toBeCloseTo(day + (0.01 * day) / 0.22551, 10);
+	});
+});
+
+describe("live today", () => {
+	const indexed = async () => {
+		const db = openDb(
+			path.join(process.env.CCTAB_CACHE_DIR as string, "index.sqlite"),
+		);
+		await updateIndex(db, discoverLogFiles(FIXTURE_CLAUDE_DIR));
+		return db;
+	};
+	const now = new Date("2026-12-01T20:00:00Z");
+
+	it("adds the current session's spend that the index hasn't seen yet", async () => {
+		const db = await indexed();
+		const indexedToday = gather({}, db, now).todayCost as number;
+		// The index holds $0.23551 for session A (transcripts + background).
+		const input = {
+			session_id: SID_A,
+			cost: { total_cost_usd: 0.3, total_duration_ms: 3 * 86_400_000 },
+		};
+		expect(unindexedSessionCost(db, input, now)).toBeCloseTo(0.3 - 0.23551, 10);
+		expect(gather(input, db, now).todayCost).toBeCloseTo(
+			indexedToday + 0.3 - 0.23551,
+			10,
+		);
+	});
+
+	it("compares only with this process, which restarts at $0 on /resume", async () => {
+		const db = await indexed();
+		// Started after every indexed response: all of its spend is new.
+		const input = {
+			session_id: SID_A,
+			cost: { total_cost_usd: 0.05, total_duration_ms: 60_000 },
+		};
+		expect(unindexedSessionCost(db, input, now)).toBeCloseTo(0.05, 10);
+	});
+
+	it("never goes negative and ignores missing input", async () => {
+		const db = await indexed();
+		expect(
+			unindexedSessionCost(
+				db,
+				{ session_id: SID_A, cost: { total_cost_usd: 0.01 } },
+				now,
+			),
+		).toBe(0);
+		expect(unindexedSessionCost(db, { cost: { total_cost_usd: 5 } }, now)).toBe(
+			0,
+		);
 	});
 });
 

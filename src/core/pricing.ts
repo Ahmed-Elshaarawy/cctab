@@ -96,6 +96,8 @@ export function eventCost(
 /** Aggregate of many events. `cost` excludes unknown-model events; `unknownCostEvents` counts them. */
 export interface CostSummary extends TokenTotals {
 	cost: number;
+	/** Part of cost from background calls (Claude Code's own totals minus transcripts). */
+	backgroundCost: number;
 	unknownCostEvents: number;
 	events: number;
 }
@@ -107,6 +109,7 @@ export const emptySummary = (): CostSummary => ({
 	cacheWrite1hTokens: 0,
 	cacheReadTokens: 0,
 	cost: 0,
+	backgroundCost: 0,
 	unknownCostEvents: 0,
 	events: 0,
 });

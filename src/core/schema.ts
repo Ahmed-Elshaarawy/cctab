@@ -43,10 +43,24 @@ export const AssistantRecordSchema = z.looseObject({
 
 export type AssistantRecord = z.infer<typeof AssistantRecordSchema>;
 
+const ModelUsageSchema = z.looseObject({
+	costUSD: z.number().catch(0).default(0),
+	inputTokens: count,
+	outputTokens: count,
+	cacheReadInputTokens: count,
+	cacheCreationInputTokens: count,
+	cacheCreationEphemeral5mInputTokens: count,
+	cacheCreationEphemeral1hInputTokens: count,
+	webSearchRequests: count,
+});
+
 export const CostStateSchema = z.looseObject({
 	type: z.literal("cost-state"),
 	sessionId: z.string(),
 	totalCostUSD: z.number(),
+	/** Process start: the totals restart at 0 for every new Claude Code process (e.g. after /resume). */
+	startTime: z.number().catch(0).default(0),
+	modelUsage: z.record(z.string(), ModelUsageSchema).catch({}).default({}),
 });
 
 export const AiTitleSchema = z.looseObject({

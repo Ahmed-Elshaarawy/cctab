@@ -17,7 +17,9 @@ export function registerConfig(program: Command): void {
 		.addHelpText(
 			"after",
 			`
-Edit the file to change the statusline:
+Edit the file to change:
+  planMonthlyUSD  what your Claude plan costs per month (e.g. 200), or null:
+                  \`cctab usage\` then compares this month's API-equivalent value to it
   theme        ${THEMES.join(" | ")}
   segments     ${SEGMENTS.join(", ")} (true/false each)
   dailyBudget  number in USD, or null: today's cost turns yellow at 80%, red above
@@ -31,7 +33,11 @@ Example:
 			const created = ensureConfig(file);
 			const config = readConfig(file);
 			const { previousStatusLine: _omit, ...shown } = config.statusline;
-			const json = JSON.stringify({ statusline: shown }, null, 2);
+			const json = JSON.stringify(
+				{ planMonthlyUSD: config.planMonthlyUSD, statusline: shown },
+				null,
+				2,
+			);
 			if (opts.json) {
 				process.stdout.write(`${json}\n`);
 				return;
