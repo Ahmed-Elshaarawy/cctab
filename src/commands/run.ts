@@ -166,7 +166,7 @@ export function resolveClaude(
 		const dirs = (env.PATH ?? env.Path ?? "").split(";").filter(Boolean);
 		for (const ext of [".exe", ".cmd"])
 			for (const dir of dirs) {
-				const f = path.win32.join(dir, `claude${ext}`);
+				const f = path.join(dir, `claude${ext}`);
 				if (fs.existsSync(f)) return { cmd: f, pre: [], viaCmd: isCmd(f) };
 			}
 	}

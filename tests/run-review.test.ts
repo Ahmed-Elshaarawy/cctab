@@ -59,13 +59,13 @@ describe("finding: claude on Windows (npm installs a .cmd shim)", () => {
 		fs.writeFileSync(path.join(b, "claude.cmd"), "");
 		const env = { PATH: `${a};${b}` };
 		expect(resolveClaude(env, "win32")).toEqual({
-			cmd: path.win32.join(b, "claude.cmd"),
+			cmd: path.join(b, "claude.cmd"),
 			pre: [],
 			viaCmd: true,
 		});
 		fs.writeFileSync(path.join(a, "claude.exe"), "");
 		expect(resolveClaude(env, "win32")).toMatchObject({
-			cmd: path.win32.join(a, "claude.exe"),
+			cmd: path.join(a, "claude.exe"),
 			viaCmd: false,
 		});
 		expect(resolveClaude({}, "linux")).toMatchObject({ cmd: "claude" });
