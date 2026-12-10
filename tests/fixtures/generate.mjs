@@ -126,6 +126,118 @@ const user = (sid, cwd, ts, content = "[redacted prompt]", extra = {}) => ({
 	...extra,
 });
 
+/** What Claude Code injects at session start (shapes from real transcripts; names are synthetic). */
+const attachment = (sid, cwd, ts, a) => ({
+	parentUuid: null,
+	isSidechain: false,
+	type: "attachment",
+	attachment: a,
+	uuid: uuid(),
+	timestamp: ts,
+	cwd,
+	sessionId: sid,
+	version: "2.1.332",
+});
+const startup = (sid, cwd, ts) => [
+	attachment(sid, cwd, ts, {
+		type: "skill_listing",
+		content: [
+			"- alpha-plugin:review: Review a change for bugs. Use when asked to review code before merging it into the main branch.",
+			"- alpha-plugin:deploy: Deploy the app to staging or production with the release checklist.",
+			"- notes (notes-local): Keep running notes for the current task.",
+			"- alpha-plugin:changelog",
+		].join("\n"),
+		skillCount: 4,
+		isInitial: true,
+		names: [
+			"alpha-plugin:review",
+			"alpha-plugin:deploy",
+			"notes",
+			"alpha-plugin:changelog",
+		],
+		digests: ["d1", "d2", "d3", "d4"],
+	}),
+	attachment(sid, cwd, ts, {
+		type: "deferred_tools_delta",
+		addedNames: [
+			"CronCreate",
+			"mcp__weather__forecast",
+			"mcp__weather__alerts",
+			"mcp__plugin_alpha-plugin_db__query",
+			"mcp__claude_ai_Drive__search",
+		],
+		addedLines: [
+			"CronCreate",
+			"mcp__weather__forecast",
+			"mcp__weather__alerts",
+			"mcp__plugin_alpha-plugin_db__query",
+			"mcp__claude_ai_Drive__search",
+		],
+		removedNames: [],
+		surfacedNames: [],
+		surfacedDefinitions: [],
+	}),
+	attachment(sid, cwd, ts, {
+		type: "mcp_instructions_delta",
+		addedNames: ["weather", "claude.ai Drive"],
+		addedBlocks: [
+			"## weather\nUse forecast for the next 7 days and alerts for warnings. Always give temperatures in both units.",
+			"## claude.ai Drive\nSearch the user's files before asking them to upload.",
+		],
+		removedNames: [],
+	}),
+	attachment(sid, cwd, ts, {
+		type: "agent_listing_delta",
+		addedTypes: ["general-purpose", "alpha-plugin:reviewer"],
+		addedLines: [
+			"- general-purpose: General agent for multi-step tasks.",
+			"- alpha-plugin:reviewer: Reviews pull requests against the team checklist and reports findings.",
+		],
+		builtInTypes: ["general-purpose"],
+		builtInPluginTypes: [],
+		removedTypes: [],
+		isInitial: true,
+	}),
+	attachment(sid, cwd, ts, {
+		type: "hook_success",
+		hookName: "SessionStart:startup",
+		toolUseID: "hook-1",
+		hookEvent: "SessionStart",
+		content: "",
+		stdout: "",
+		stderr: "",
+		exitCode: 0,
+		command:
+			"node /home/dev/.claude/plugins/cache/alpha-market/alpha-plugin/1.0.0/hooks/start.js",
+		durationMs: 40,
+	}),
+	attachment(sid, cwd, ts, {
+		type: "hook_additional_context",
+		content: [
+			"Remember to follow the alpha workflow for every task in this repository.",
+		],
+		hookName: "SessionStart",
+		toolUseID: "hook-1",
+		hookEvent: "SessionStart",
+		isStartup: true,
+	}),
+	attachment(sid, cwd, ts, {
+		type: "instructions",
+		files: [
+			{
+				path: "/home/dev/.claude/CLAUDE.md",
+				type: "User",
+				content: "# Global\nUse tabs.\n",
+			},
+			{
+				path: "/home/dev/alpha/CLAUDE.md",
+				type: "Project",
+				content: "# Alpha\nRun the tests with npm test before every commit.\n",
+			},
+		],
+	}),
+];
+
 function write(rel, records) {
 	const p = path.join(root, "projects", rel);
 	fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -139,6 +251,7 @@ function write(rel, records) {
 write(`${PROJ_A}/${SID_A}.jsonl`, [
 	{ type: "mode", mode: "normal", sessionId: SID_A },
 	{ type: "ai-title", aiTitle: "Fixture session alpha", sessionId: SID_A },
+	...startup(SID_A, CWD_A, "2026-11-30T23:49:59.000Z"),
 	user(
 		SID_A,
 		CWD_A,
@@ -381,6 +494,8 @@ write(`${PROJ_B}/${SID_B}.jsonl`, [
 		msgId: "msg_B2",
 		reqId: "req_B2",
 		model: "claude-future-9",
+		blocks: ["tool_use"],
+		tool: { name: "Skill", input: { skill: "alpha-plugin:review" } },
 		u: usage({ input: 100, output: 100 }),
 	}),
 	...assistant({
@@ -390,6 +505,8 @@ write(`${PROJ_B}/${SID_B}.jsonl`, [
 		msgId: "msg_B3",
 		reqId: "req_B3",
 		model: "claude-opus-5-5",
+		blocks: ["tool_use"],
+		tool: { name: "mcp__weather__forecast", input: { city: "Cairo" } },
 		u: usage({ input: 10, output: 1000, speed: "fast" }),
 	}),
 ]);
