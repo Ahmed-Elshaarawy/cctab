@@ -37,7 +37,7 @@ Just want a report? `npx cctab usage` works without installing.
 | `cctab sessions export <id> -o session.md`            | Save a conversation as Markdown or JSON                             |
 | `cctab doctor`                                        | What fills your context before you type, and what you never use     |
 | `cctab doctor --fix`                                  | Switch off unused plugins and skills (asks first; `--undo` reverts) |
-| `cctab ui`                                            | Local web dashboard · _coming soon_                                 |
+| `cctab ui`                                            | Costs, sessions, and doctor in your browser (local, read-only)      |
 | `cctab run`                                           | Parallel Claude Code sessions on git worktrees · _coming soon_      |
 
 Every command has `--help` with examples.
@@ -53,6 +53,17 @@ and `export` saves it as Markdown or JSON. `search` finds sessions by what you o
 it builds a local search index on first use (see [Privacy](#privacy)).
 
 ![cctab sessions demo](docs/sessions.gif)
+
+### A dashboard in your browser
+
+`cctab ui` opens a local dashboard: cost per day, model, and project; your sessions with search
+and the full conversation; and the doctor report. It shows the same numbers as the commands.
+
+![cctab ui](docs/ui.png)
+
+It runs only on this computer (127.0.0.1) and only shows data: its buttons copy commands such as
+`cctab sessions resume` or `cctab doctor --fix` for you to run. The link it prints holds a random
+key that changes every run, so other websites can't read your data through it. Stop it with Ctrl+C.
 
 ### What does every session cost before you type?
 
@@ -125,6 +136,7 @@ Your conversation text is only read when you ask for it:
   of your prompts and Claude's replies, never thinking, tool calls, or tool output. It is created
   by your first search, forgets transcripts Claude Code deletes, and `cctab sessions search --clear`
   removes it.
+- `cctab ui` serves the same data on 127.0.0.1 only, behind a per-run key, and changes nothing.
 - `cctab doctor` reads only names and sizes from a transcript's start, plus names of the tools,
   skills, and agents you used. It reads your settings, and writes `settings.json` only with `--fix`
   after you confirm.

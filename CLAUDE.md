@@ -9,7 +9,7 @@ The hero feature is the **statusline**. Everything else (usage reports, and late
 is secondary. v0.1 must feel instant: one install command, value in under 30 seconds.
 
 Roadmap: v0.1 `usage` + `statusline` · v0.2 `sessions` · v0.3 `doctor` · v0.4 `ui` · v1.0 `run`.
-v0.1, v0.2, and v0.3 are built (unpublished). Keep `core/` reusable by later commands.
+v0.1–v0.4 are built (unpublished). Keep `core/` reusable by later commands.
 
 ## Commands
 
@@ -31,6 +31,7 @@ src/
   core/        ALL knowledge of Claude Code's log format lives here (one-place fix when it changes)
   commands/    one file per CLI command (usage, statusline, config, prices, sessions-*, doctor*, stubs for later)
   statusline/  tiny fast entry: no commander, no zod; reads stdin + SQLite cache only
+  ui/          `cctab ui`: server.ts (node:http) + client/ (plain TS page, built by tsup into dist/ui)
   utils/       formatting, colors, paths, dates
   cli.ts       commander wiring
 pricing.json   model prices (USD / 1M tokens), contributor-editable
@@ -59,6 +60,10 @@ Key facts (details in `docs/log-format.md`):
   items with a source; `core/usage-of.ts` counts tool/skill/agent use; `core/doctor.ts` groups and
   suggests. `--fix` may only write documented settings.json keys (`enabledPlugins`, `skillOverrides`),
   with confirm, backup, atomic write, and an undo journal. Never write `~/.claude.json`.
+- UI (v0.4): the API is the commands' own `--json` output; GET only, read-only (buttons copy
+  commands). Security: bind 127.0.0.1, Host header check, per-run token header on /api, strict CSP
+  (no inline script or style attributes: set `el.style`). The client sets text only via text nodes,
+  never innerHTML. Screenshots and GIFs use `scripts/demo-claude.mjs` data, never real logs.
 
 Statusline flow (`src/statusline/`): `run.ts` reads stdin → `data.ts` gathers (today's cost is one
 SQL SUM on the read-only index; git branch read from `.git/HEAD`, never spawn git) → `themes.ts`
