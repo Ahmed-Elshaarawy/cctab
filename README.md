@@ -3,7 +3,7 @@
 **Know exactly what Claude Code costs you — live in your statusline.**
 
 ![cctab demo](docs/demo.gif)
-<!-- Recorded with `vhs docs/demo.tape` -->
+<!-- Recorded with vhs: docs/demo.tape, docs/sessions.tape, docs/doctor.tape (synthetic data only) -->
 
 ```sh
 npm install -g cctab && cctab statusline install
@@ -45,6 +45,15 @@ Every command has `--help` with examples.
 Wherever a command takes a `<session>`, you can give `last`, the full id, its first few
 characters (`1a2b`), or part of the title (`"login bug"`). If several sessions match, cctab lists them.
 
+### Find, reopen, and export any session
+
+`cctab sessions` lists your conversations with their title, project, prompt count, and cost.
+`show` gives one session's details, `resume` reopens it in Claude Code in the folder it ran in,
+and `export` saves it as Markdown or JSON. `search` finds sessions by what you or Claude said;
+it builds a local search index on first use (see [Privacy](#privacy)).
+
+![cctab sessions demo](docs/sessions.gif)
+
 ### What does every session cost before you type?
 
 Claude Code loads skill and agent descriptions, MCP tool names and server instructions, hook
@@ -56,6 +65,8 @@ connector, and puts them next to how often you used each one in the last 30 days
 (switch off a plugin) and `skillOverrides` (hide your own unused skills). It shows each change,
 asks, keeps a backup, and `cctab doctor --undo` restores exactly what it changed. MCP servers
 and claude.ai connectors are switched off in Claude Code with `/mcp`; doctor tells you which.
+
+![cctab doctor demo](docs/doctor.gif)
 
 ## Config
 
