@@ -9,8 +9,8 @@ import {
 	eventCost,
 	findModelPrice,
 	normalizeModelId,
-	PricingSchema,
 } from "../src/core/pricing.js";
+import { PricingSchema } from "../src/core/pricing-schema.js";
 import { EXPECTED, FIXTURE_CLAUDE_DIR } from "./helpers.js";
 
 describe("pricing.json", () => {

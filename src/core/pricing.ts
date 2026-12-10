@@ -1,37 +1,29 @@
-import { z } from "zod";
+// No zod here: this module is on the statusline's hot path.
+// pricing.json is validated by tests/pricing.test.ts (see core/pricing-schema.ts).
 import bundled from "../../pricing.json" with { type: "json" };
 import type { TokenTotals, UsageEvent } from "./types.js";
 
-const Rates = z.object({
-	input: z.number().nonnegative(),
-	output: z.number().nonnegative(),
-	cacheWrite5m: z.number().nonnegative(),
-	cacheWrite1h: z.number().nonnegative(),
-	cacheRead: z.number().nonnegative(),
-});
+export interface Rates {
+	input: number;
+	output: number;
+	cacheWrite5m: number;
+	cacheWrite1h: number;
+	cacheRead: number;
+}
 
-const ModelPrice = Rates.extend({
-	fastMultiplier: z.number().positive().optional(),
-	tiers: z
-		.array(Rates.extend({ aboveInputTokens: z.number().int().positive() }))
-		.optional(),
-});
+export interface ModelPrice extends Rates {
+	fastMultiplier?: number;
+	tiers?: (Rates & { aboveInputTokens: number })[];
+}
 
-export const PricingSchema = z.object({
-	updated: z.string(),
-	source: z.string().optional(),
-	notes: z.string().optional(),
-	webSearchPerRequest: z.number().nonnegative(),
-	models: z.record(z.string(), ModelPrice),
-});
+export interface Pricing {
+	updated: string;
+	webSearchPerRequest: number;
+	models: Record<string, ModelPrice>;
+}
 
-export type Pricing = z.infer<typeof PricingSchema>;
-export type ModelPrice = z.infer<typeof ModelPrice>;
-
-let cached: Pricing | undefined;
 export function defaultPricing(): Pricing {
-	cached ??= PricingSchema.parse(bundled);
-	return cached;
+	return bundled as Pricing;
 }
 
 const PER_TOKEN = 1e-6;

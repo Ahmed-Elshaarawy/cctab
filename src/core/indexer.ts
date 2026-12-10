@@ -1,0 +1,165 @@
+import fs from "node:fs";
+import type { Database } from "../utils/sqlite.js";
+import {
+	countLine,
+	emptyStats,
+	type ParseStats,
+	parseLine,
+	readLines,
+} from "./parser.js";
+import type { LogFile } from "./types.js";
+
+export interface IndexResult {
+	filesSeen: number;
+	filesRead: number;
+	newEvents: number;
+	stats: ParseStats;
+	durationMs: number;
+}
+
+export interface IndexOptions {
+	onProgress?: (done: number, total: number) => void;
+}
+
+/**
+ * Brings the index up to date with the given log files. Only new bytes are read:
+ * unchanged files (same size + mtime) are skipped, grown files resume at the saved offset,
+ * shrunk/rewritten files are re-read from the start. Events of files that disappear
+ * (Claude Code deletes old transcripts) are kept on purpose, preserving history.
+ */
+export async function updateIndex(
+	db: Database,
+	files: LogFile[],
+	opts: IndexOptions = {},
+): Promise<IndexResult> {
+	const started = performance.now();
+	const stats = emptyStats();
+	let filesRead = 0;
+	let newEvents = 0;
+
+	const getFile = db.prepare(
+		"SELECT id, size, mtime_ms, offset, invalid_lines FROM files WHERE path = ?",
+	);
+	const upsertFile = db.prepare(`
+		INSERT INTO files (path, session_id, project_dir, is_subagent, size, mtime_ms, offset, invalid_lines)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime_ms = excluded.mtime_ms,
+			offset = excluded.offset, invalid_lines = excluded.invalid_lines
+		RETURNING id`);
+	const deleteFileEvents = db.prepare("DELETE FROM events WHERE file_id = ?");
+	const insertEvent = db.prepare(`
+		INSERT OR IGNORE INTO events (key, file_id, session_id, ts, model, project, project_dir, git_branch,
+			is_sidechain, input, output, cw5m, cw1h, cr, web, fast)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+	const setTitle = db.prepare(
+		"INSERT INTO sessions (session_id, title) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET title = excluded.title",
+	);
+	const setReportedCost = db.prepare(
+		"INSERT INTO sessions (session_id, cc_cost) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET cc_cost = excluded.cc_cost",
+	);
+
+	for (const [i, file] of files.entries()) {
+		opts.onProgress?.(i, files.length);
+		let st: fs.Stats;
+		try {
+			st = fs.statSync(file.path);
+		} catch {
+			continue; // vanished between discovery and now
+		}
+		const row = getFile.get(file.path) as
+			| {
+					id: number;
+					size: number;
+					mtime_ms: number;
+					offset: number;
+					invalid_lines: number;
+			  }
+			| undefined;
+		if (row && row.size === st.size && row.mtime_ms === st.mtimeMs) continue;
+
+		filesRead++;
+		const rewritten = row !== undefined && st.size < row.offset;
+		let start = row && !rewritten ? row.offset : 0;
+		let invalid = row && !rewritten ? row.invalid_lines : 0;
+
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			// Make sure the file row exists so events can reference its id.
+			const { id } = upsertFile.get(
+				file.path,
+				file.sessionId,
+				file.projectDir,
+				file.isSubagent ? 1 : 0,
+				row?.size ?? -1,
+				row?.mtime_ms ?? -1,
+				start,
+				invalid,
+			) as { id: number };
+			if (rewritten) deleteFileEvents.run(id);
+
+			for await (const { line, end } of readLines(file.path, start)) {
+				start = end;
+				const p = parseLine(line, file);
+				countLine(stats, p);
+				if (p.kind === "usage") {
+					const e = p.event;
+					const r = insertEvent.run(
+						e.key,
+						id,
+						e.sessionId,
+						e.timestamp,
+						e.model,
+						e.project,
+						e.projectDir,
+						e.gitBranch,
+						e.isSidechain ? 1 : 0,
+						e.inputTokens,
+						e.outputTokens,
+						e.cacheWrite5mTokens,
+						e.cacheWrite1hTokens,
+						e.cacheReadTokens,
+						e.webSearchRequests,
+						e.fast ? 1 : 0,
+					);
+					newEvents += Number(r.changes);
+				} else if (p.kind === "title") {
+					setTitle.run(p.sessionId, p.title);
+				} else if (p.kind === "cost-state") {
+					setReportedCost.run(p.sessionId, p.totalCostUSD);
+				} else if (p.kind === "invalid") {
+					invalid++;
+				}
+			}
+			upsertFile.get(
+				file.path,
+				file.sessionId,
+				file.projectDir,
+				file.isSubagent ? 1 : 0,
+				st.size,
+				st.mtimeMs,
+				start,
+				invalid,
+			);
+			db.exec("COMMIT");
+		} catch (err) {
+			db.exec("ROLLBACK");
+			throw err;
+		}
+	}
+	opts.onProgress?.(files.length, files.length);
+	return {
+		filesSeen: files.length,
+		filesRead,
+		newEvents,
+		stats,
+		durationMs: performance.now() - started,
+	};
+}
+
+/** Total skipped (unreadable) lines across all indexed files, for --verbose. */
+export function totalInvalidLines(db: Database): number {
+	const row = db
+		.prepare("SELECT COALESCE(SUM(invalid_lines), 0) AS n FROM files")
+		.get() as { n: number };
+	return row.n;
+}
