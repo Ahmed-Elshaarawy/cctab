@@ -319,3 +319,20 @@ export function aggregate(
 			project: r.project ?? "",
 		}));
 }
+
+export function getMeta(db: Database, key: string): string | null {
+	const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as
+		| { value: string }
+		| undefined;
+	return row?.value ?? null;
+}
+
+export function setMeta(db: Database, key: string, value: string): void {
+	db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(
+		key,
+		value,
+	);
+}
+
+/** Set after every full scan of the projects folder; the statusline uses it to decide on a refresh. */
+export const LAST_FULL_INDEX = "last_full_index";

@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { defaultDbPath, openDb } from "../core/db.js";
+import { defaultDbPath, LAST_FULL_INDEX, openDb, setMeta } from "../core/db.js";
 import { discoverLogFiles } from "../core/discover.js";
 import {
 	type IndexResult,
@@ -54,6 +54,7 @@ export async function loadIndex(opts: IndexOptions): Promise<LoadedIndex> {
 			: undefined,
 	});
 	if (showProgress) process.stderr.write("\r\x1b[2K");
+	setMeta(db, LAST_FULL_INDEX, String(Date.now()));
 
 	if (opts.verbose) {
 		const skipped = totalInvalidLines(db);

@@ -29,5 +29,16 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - name: Smoke test the built CLI
-        run: node dist/cli.js --version
+      - name: Smoke test the built CLI (stderr must stay empty, e.g. no SQLite warning on Node 22)
+        shell: bash
+        env:
+          CCTAB_CACHE_DIR: ${{ runner.temp }}/cctab-cache
+          CCTAB_CONFIG_DIR: ${{ runner.temp }}/cctab-config
+        run: |
+          node dist/cli.js --version
+          node dist/cli.js usage --claude-dir tests/fixtures/claude > out.txt 2> err.txt
+          cat out.txt
+          node dist/statusline.js < tests/fixtures/statusline-input.json 2>> err.txt
+          if [ -s err.txt ]; then echo "Unexpected stderr:"; cat err.txt; exit 1; fi
+      - name: Statusline benchmark (informational)
+        run: node scripts/bench-statusline.mjs --runs 15

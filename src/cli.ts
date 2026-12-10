@@ -1,10 +1,13 @@
 import { Command, CommanderError } from "commander";
 import pkg from "../package.json" with { type: "json" };
+import { registerConfig } from "./commands/config.js";
 import { registerIndex } from "./commands/index-cmd.js";
 import { UserError } from "./commands/shared.js";
+import { registerStatusline } from "./commands/statusline.js";
 import { registerStubs } from "./commands/stubs.js";
 import { registerUsage } from "./commands/usage.js";
 import { cErr as pc } from "./utils/colors.js";
+import { ensureConfig } from "./utils/config.js";
 
 const program = new Command();
 
@@ -14,6 +17,7 @@ program
 		"Know exactly what Claude Code costs you — live in your statusline.",
 	)
 	.version(pkg.version, "-v, --version")
+	.enablePositionalOptions()
 	.option("--no-color", "disable colors (NO_COLOR is respected too)")
 	.showHelpAfterError("(run with --help for usage)")
 	.addHelpText(
@@ -24,9 +28,20 @@ Get started:
   $ cctab usage                 see today / 7d / 30d / all-time cost`,
 	);
 
+registerStatusline(program);
 registerUsage(program);
+registerConfig(program);
 registerIndex(program);
 registerStubs(program);
+
+// Create the config file with defaults on first run (best effort, never fatal).
+program.hook("preAction", () => {
+	try {
+		ensureConfig();
+	} catch {
+		// read-only home directory etc.: defaults still apply
+	}
+});
 
 program.exitOverride();
 

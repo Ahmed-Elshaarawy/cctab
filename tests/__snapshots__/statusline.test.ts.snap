@@ -1,0 +1,17 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`themes > emoji (color) 1`] = `"🤖 Opus 5.5  🧠 [38;5;114m42%[0m  💸 $1.84 [2msession[0m  📅 $23.47 [2mtoday[0m  ⏳ [38;5;114m31%[0m  🌿 main"`;
+
+exports[`themes > emoji (no color) 1`] = `"🤖 Opus 5.5  🧠 42%  💸 $1.84 session  📅 $23.47 today  ⏳ 31%  🌿 main"`;
+
+exports[`themes > minimal (color) 1`] = `"[1m[38;5;110mOpus 5.5[0m[0m[2m · [0m[2mctx[0m [38;5;114m42%[0m[2m · [0m[38;5;150m$1.84[0m [2msession[0m[2m · [0m[38;5;252m$23.47[0m [2mtoday[0m[2m · [0m[2m5h[0m [38;5;114m31%[0m[2m · [0m[38;5;176mmain[0m"`;
+
+exports[`themes > minimal (no color) 1`] = `"Opus 5.5 · ctx 42% · $1.84 session · $23.47 today · 5h 31% · main"`;
+
+exports[`themes > mono (color) 1`] = `"Opus 5.5 | ctx 42% | session $1.84 | today $23.47 | 5h 31% | main"`;
+
+exports[`themes > mono (no color) 1`] = `"Opus 5.5 | ctx 42% | session $1.84 | today $23.47 | 5h 31% | main"`;
+
+exports[`themes > powerline (color) 1`] = `"[48;5;24m[38;5;255m Opus 5.5 [48;5;238m[38;5;24m[48;5;238m[38;5;255m ctx 42% [48;5;29m[38;5;238m[48;5;29m[38;5;255m session $1.84 [48;5;22m[38;5;29m[48;5;22m[38;5;255m today $23.47 [48;5;238m[38;5;22m[48;5;238m[38;5;255m 5h 31% [48;5;54m[38;5;238m[48;5;54m[38;5;255m  main [0m[38;5;54m[0m"`;
+
+exports[`themes > powerline (no color) 1`] = `"Opus 5.5 | ctx 42% | session $1.84 | today $23.47 | 5h 31% | main"`;
