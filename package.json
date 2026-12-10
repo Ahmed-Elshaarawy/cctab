@@ -5,10 +5,13 @@
 	"keywords": [
 		"claude",
 		"claude-code",
+		"anthropic",
 		"statusline",
 		"usage",
 		"cost",
 		"tokens",
+		"sessions",
+		"worktree",
 		"cli"
 	],
 	"license": "MIT",

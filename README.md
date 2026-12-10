@@ -278,20 +278,12 @@ Your conversation text is only read when you ask for it:
 
 ## Contributing
 
-Prices change. To update one, edit [pricing.json](pricing.json) (USD per million tokens,
-with `cacheWrite5m`, `cacheWrite1h`, and `cacheRead` rates and optional long-context `tiers`)
-and run `pnpm check`. Cached costs are recomputed automatically when the file changes.
+Contributions are welcome, and price updates to [pricing.json](pricing.json) are the easiest
+place to start. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the project layout, and the
+rules that keep cctab private and accurate. How Claude Code's logs work is documented in
+[docs/log-format.md](docs/log-format.md).
 
-```sh
-pnpm install
-pnpm check      # lint + typecheck + tests
-pnpm build
-node dist/cli.js usage --claude-dir tests/fixtures/claude
-pnpm bench      # statusline speed
-```
-
-How Claude Code's logs work is documented in [docs/log-format.md](docs/log-format.md).
-Test fixtures are synthetic; please never commit real transcripts.
+If cctab saves you money or time, a ⭐ on GitHub helps other Claude Code users find it.
 
 ## License
 
