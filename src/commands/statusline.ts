@@ -73,11 +73,7 @@ Segments and theme live in the config file: run \`cctab config\`.`,
 				"--claude-dir <path>",
 				"Claude Code data folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)",
 			)
-			.option("-y, --yes", "don't ask for confirmation")
-			.option(
-				"--force",
-				"replace or remove a statusline that cctab did not install",
-			);
+			.option("-y, --yes", "don't ask for confirmation");
 
 	settingsOptions(cmd.command("install"))
 		.description(
@@ -91,6 +87,17 @@ Segments and theme live in the config file: run \`cctab config\`.`,
 			"--use-npx",
 			"run through npx instead of a local install (slower, always latest)",
 		)
+		.addHelpText(
+			"after",
+			`
+Only the "statusLine" key of settings.json changes. A statusline you already
+had is saved and restored by \`cctab statusline uninstall\`.
+
+Examples:
+  $ cctab statusline install
+  $ cctab statusline install --theme powerline
+  $ cctab statusline install --settings .claude/settings.json   per-project`,
+		)
 		.action(async (opts: InstallOptions) => {
 			await install(opts);
 		});
@@ -98,6 +105,14 @@ Segments and theme live in the config file: run \`cctab config\`.`,
 	settingsOptions(cmd.command("uninstall"))
 		.description(
 			"Remove cctab from Claude Code's statusline and restore the previous one",
+		)
+		.option("--force", "remove the statusline even if cctab did not install it")
+		.addHelpText(
+			"after",
+			`
+Examples:
+  $ cctab statusline uninstall
+  $ cctab statusline uninstall --yes`,
 		)
 		.action(async (opts: InstallOptions) => {
 			await uninstall(opts);
@@ -247,7 +262,7 @@ async function install(opts: InstallOptions): Promise<void> {
 		);
 		return;
 	}
-	if (replacingOther && !opts.force) {
+	if (replacingOther) {
 		process.stdout.write(
 			`${c.yellow("!")} You already have a statusline that cctab didn't install. It will be saved and restored by \`cctab statusline uninstall\`.\n`,
 		);
