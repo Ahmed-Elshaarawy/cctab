@@ -12,6 +12,12 @@
 		"cli"
 	],
 	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Ahmed-Elshaarawy/ccmeter.git"
+	},
+	"homepage": "https://github.com/Ahmed-Elshaarawy/ccmeter#readme",
+	"bugs": "https://github.com/Ahmed-Elshaarawy/ccmeter/issues",
 	"type": "module",
 	"bin": {
 		"cctab": "dist/cli.js"

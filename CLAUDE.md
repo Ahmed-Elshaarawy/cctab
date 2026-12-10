@@ -48,6 +48,15 @@ Key facts (details in `docs/log-format.md`):
 - Transcript-derived cost is a 1–5% lower bound (background calls aren't logged). For the
   current session, the statusline uses `cost.total_cost_usd` from stdin.
 
+Statusline flow (`src/statusline/`): `run.ts` reads stdin → `data.ts` gathers (today's cost is one
+SQL SUM on the read-only index; git branch read from `.git/HEAD`, never spawn git) → `themes.ts`
+renders. It never indexes in-process: `refresh.ts` spawns a detached, lock-throttled
+`cctab index [--file]` when the transcript changed or the last full scan is > 5 min old.
+`settings.ts` edits only the `statusLine` key of settings.json (backup, diff, confirm, atomic write);
+the previous statusLine and the installed command are kept in cctab's config for uninstall.
+Use `CCTAB_CACHE_DIR` / `CCTAB_CONFIG_DIR` to isolate tests and manual runs; `CCTAB_TIMING=1`
+prints statusline timing to stderr.
+
 ## Conventions
 
 - TypeScript strict, ESM only, Node >= 22.13 (`node:sqlite` unflagged). Biome defaults (tabs, double quotes).

@@ -1,0 +1,98 @@
+# cctab
+
+**Know exactly what Claude Code costs you — live in your statusline.**
+
+![cctab demo](docs/demo.gif)
+<!-- Recorded with `vhs docs/demo.tape` -->
+
+```sh
+npm install -g cctab && cctab statusline install
+```
+
+That's it. Your Claude Code statusline now shows the model, context used, this session's cost,
+and today's cost across every session:
+
+```
+Opus 5.5 · ctx 42% · $1.84 session · $23.47 today · 5h 31% · main
+```
+
+Requires Node.js 22.13 or newer. It shows you the change to `settings.json` and asks before writing.
+Just want a report? `npx cctab usage` works without installing.
+
+## And when you want more…
+
+| Command                                               | What it does                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------- |
+| `cctab usage`                                         | Cost for today, 7 days, 30 days, and all time                       |
+| `cctab usage --by day`                                | Daily breakdown (also `--by project`, `--by model`, `--by session`) |
+| `cctab usage --since 2026-11-01 --project api --json` | Filter and export                                                   |
+| `cctab statusline preview`                            | Every theme (minimal, powerline, emoji, mono) with sample data      |
+| `cctab statusline uninstall`                          | Remove it and restore your previous statusline                      |
+| `cctab config`                                        | Show the config file and its values                                 |
+| `cctab sessions`                                      | Search, browse, resume, and export past sessions · _coming soon_    |
+| `cctab doctor`                                        | Find what bloats your context and CLAUDE.md · _coming soon_         |
+| `cctab ui`                                            | Local web dashboard · _coming soon_                                 |
+| `cctab run`                                           | Parallel Claude Code sessions on git worktrees · _coming soon_      |
+
+Every command has `--help` with examples.
+
+## Config
+
+`~/.config/cctab/config.json` (or `$XDG_CONFIG_HOME/cctab/config.json`), created with defaults on first run:
+
+```json
+{
+	"statusline": {
+		"theme": "minimal",
+		"segments": {
+			"model": true,
+			"sessionCost": true,
+			"todayCost": true,
+			"context": true,
+			"branch": true,
+			"rateLimit": true
+		},
+		"dailyBudget": null
+	}
+}
+```
+
+Set `dailyBudget` (USD) to turn today's cost yellow at 80% and red above it.
+`--claude-dir` or `CLAUDE_CONFIG_DIR` points cctab at a non-default Claude Code folder.
+
+## How accurate is it?
+
+- **Session cost** comes straight from Claude Code, so it matches `/cost`.
+- **Everything else** is computed from your local transcripts at API list prices
+  ([pricing.json](pricing.json)). Responses are de-duplicated, subagent transcripts are included,
+  and cache writes and reads are priced separately. This is a lower bound, typically 1–5% under:
+  a few background calls (like title generation) are never written to transcripts.
+- Unknown models show their tokens with cost "unknown". cctab never guesses a price.
+- On a subscription plan these are API-equivalent numbers, not what you are billed.
+
+## Privacy
+
+cctab runs entirely on your machine. **No telemetry, no network calls, no uploads.**
+It reads token counts from `~/.claude/projects` and keeps a small index in your OS cache folder.
+It never stores or prints your prompts or code.
+
+## Contributing
+
+Prices change. To update one, edit [pricing.json](pricing.json) (USD per million tokens,
+with `cacheWrite5m`, `cacheWrite1h`, and `cacheRead` rates and optional long-context `tiers`)
+and run `pnpm check`. Cached costs are recomputed automatically when the file changes.
+
+```sh
+pnpm install
+pnpm check      # lint + typecheck + tests
+pnpm build
+node dist/cli.js usage --claude-dir tests/fixtures/claude
+pnpm bench      # statusline speed
+```
+
+How Claude Code's logs work is documented in [docs/log-format.md](docs/log-format.md).
+Test fixtures are synthetic; please never commit real transcripts.
+
+## License
+
+MIT. Built with [Claude Code](https://claude.com/claude-code).
