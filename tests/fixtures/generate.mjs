@@ -69,10 +69,12 @@ function assistant({
 	model,
 	u,
 	blocks = ["text"],
+	texts = [],
+	tool = { name: "Read", input: { file_path: "/fake" } },
 	sidechain = false,
 	agentId,
 }) {
-	return blocks.map((kind) => ({
+	return blocks.map((kind, i) => ({
 		parentUuid: uuid(),
 		isSidechain: sidechain,
 		message: {
@@ -85,12 +87,12 @@ function assistant({
 					? {
 							type: "tool_use",
 							id: "toolu_fake",
-							name: "Read",
-							input: { file_path: "/fake" },
+							name: tool.name,
+							input: tool.input,
 						}
 					: kind === "thinking"
-						? { type: "thinking", thinking: "" }
-						: { type: "text", text: "[redacted]" },
+						? { type: "thinking", thinking: texts[i] ?? "" }
+						: { type: "text", text: texts[i] ?? "[redacted]" },
 			],
 			stop_reason: kind === "tool_use" ? "tool_use" : "end_turn",
 			stop_sequence: null,
@@ -110,17 +112,18 @@ function assistant({
 	}));
 }
 
-const user = (sid, cwd, ts) => ({
+const user = (sid, cwd, ts, content = "[redacted prompt]", extra = {}) => ({
 	parentUuid: null,
 	isSidechain: false,
 	type: "user",
-	message: { role: "user", content: "[redacted prompt]" },
+	message: { role: "user", content },
 	uuid: uuid(),
 	timestamp: ts,
 	cwd,
 	sessionId: sid,
 	version: "2.1.332",
 	gitBranch: "main",
+	...extra,
 });
 
 function write(rel, records) {
@@ -136,7 +139,12 @@ function write(rel, records) {
 write(`${PROJ_A}/${SID_A}.jsonl`, [
 	{ type: "mode", mode: "normal", sessionId: SID_A },
 	{ type: "ai-title", aiTitle: "Fixture session alpha", sessionId: SID_A },
-	user(SID_A, CWD_A, "2026-11-30T23:50:00.000Z"),
+	user(
+		SID_A,
+		CWD_A,
+		"2026-11-30T23:50:00.000Z",
+		"Please fix the flaky login test in the auth module",
+	),
 	// A1: opus, 3 lines for one response → must count once
 	...assistant({
 		sid: SID_A,
@@ -146,8 +154,68 @@ write(`${PROJ_A}/${SID_A}.jsonl`, [
 		reqId: "req_A1",
 		model: "claude-opus-5-5",
 		blocks: ["thinking", "text", "tool_use"],
+		texts: [
+			"The login test probably races the session timeout.",
+			"I'll start by reading the login test.",
+		],
+		tool: {
+			name: "Read",
+			input: { file_path: "/home/dev/alpha/tests/login.test.ts" },
+		},
 		u: usage({ input: 10, output: 1000, read: 20000, w1: 10000 }),
 	}),
+	// Tool output: a user record, but never something the user typed
+	user(
+		SID_A,
+		CWD_A,
+		"2026-11-30T23:50:07.000Z",
+		[
+			{
+				type: "tool_result",
+				tool_use_id: "toolu_fake",
+				content: "test('login', …)",
+			},
+		],
+		{ toolUseResult: { type: "text" }, sourceToolAssistantUUID: "x" },
+	),
+	// Injected by Claude Code: never shown as the user's words
+	user(SID_A, CWD_A, "2026-11-30T23:51:00.000Z", "Hidden meta instruction", {
+		isMeta: true,
+	}),
+	user(
+		SID_A,
+		CWD_A,
+		"2026-11-30T23:51:01.000Z",
+		"<system-reminder>Background note</system-reminder>",
+	),
+	user(
+		SID_A,
+		CWD_A,
+		"2026-11-30T23:52:00.000Z",
+		"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>",
+	),
+	user(
+		SID_A,
+		CWD_A,
+		"2026-11-30T23:52:30.000Z",
+		"<bash-input>npm test</bash-input>",
+	),
+	user(
+		SID_A,
+		CWD_A,
+		"2026-11-30T23:52:40.000Z",
+		"<bash-stdout>ok</bash-stdout><bash-stderr></bash-stderr>",
+	),
+	user(SID_A, CWD_A, "2026-11-30T23:53:00.000Z", [
+		{ type: "text", text: "[Request interrupted by user]" },
+	]),
+	user(SID_A, CWD_A, "2026-12-01T00:05:00.000Z", [
+		{ type: "text", text: "Here is a screenshot of the failing login test" },
+		{
+			type: "image",
+			source: { type: "base64", media_type: "image/png", data: "AAAA" },
+		},
+	]),
 	{
 		type: "attachment",
 		attachment: { type: "fake" },
@@ -164,6 +232,9 @@ write(`${PROJ_A}/${SID_A}.jsonl`, [
 		msgId: "msg_A2",
 		reqId: "req_A2",
 		model: "claude-opus-5-5",
+		texts: [
+			"Fixed: the login test timeout was too short for the session refresh.",
+		],
 		u: usage({
 			input: 5,
 			output: 500,
@@ -186,6 +257,17 @@ write(`${PROJ_A}/${SID_A}.jsonl`, [
 		isApiErrorMessage: true,
 	},
 	{ type: "some-future-record-type", whatever: true, sessionId: SID_A },
+	// Compaction: a summary Claude Code wrote, shown as a marker only
+	user(
+		SID_A,
+		CWD_A,
+		"2026-12-01T00:20:00.000Z",
+		"This session is being continued from a previous conversation…",
+		{
+			isCompactSummary: true,
+			isVisibleInTranscriptOnly: true,
+		},
+	),
 	'{"type":"assistant","message": {broken json',
 	"",
 	{
@@ -229,6 +311,13 @@ write(`${PROJ_A}/${SID_A}.jsonl`, [
 
 // Subagent of session A: haiku, web search, and one request above the 100K tier threshold
 write(`${PROJ_A}/${SID_A}/subagents/agent-aaaa1111.jsonl`, [
+	user(
+		SID_A,
+		CWD_A,
+		"2026-12-01T00:11:30.000Z",
+		"Search the docs for the session timeout setting",
+		{ isSidechain: true, agentId: "aaaa1111" },
+	),
 	...assistant({
 		sid: SID_A,
 		cwd: CWD_A,
@@ -239,6 +328,8 @@ write(`${PROJ_A}/${SID_A}/subagents/agent-aaaa1111.jsonl`, [
 		sidechain: true,
 		agentId: "aaaa1111",
 		blocks: ["text", "tool_use"],
+		texts: ["Found the session timeout setting in config/auth.ts."],
+		tool: { name: "WebSearch", input: { query: "session timeout docs" } },
 		u: usage({ input: 1000, output: 200, web: 2 }),
 	}),
 	...assistant({
@@ -267,7 +358,12 @@ fs.writeFileSync(
 
 // ── Project B, session B: sonnet, unknown model, fast mode ──
 write(`${PROJ_B}/${SID_B}.jsonl`, [
-	user(SID_B, CWD_B, "2026-12-05T10:00:00.000Z"),
+	user(
+		SID_B,
+		CWD_B,
+		"2026-12-05T10:00:00.000Z",
+		"Explain the café pricing table",
+	),
 	...assistant({
 		sid: SID_B,
 		cwd: CWD_B,
@@ -275,6 +371,7 @@ write(`${PROJ_B}/${SID_B}.jsonl`, [
 		msgId: "msg_B1",
 		reqId: "req_B1",
 		model: "claude-sonnet-5-5",
+		texts: ["Here is how the café pricing table works."],
 		u: usage({ input: 100, output: 2000, read: 50000, w1: 5000 }),
 	}),
 	...assistant({
