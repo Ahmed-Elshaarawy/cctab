@@ -35,7 +35,8 @@ Just want a report? `npx cctab usage` works without installing.
 | `cctab sessions search flaky login`                   | Find sessions by what you or Claude said                            |
 | `cctab sessions resume <id>`                          | Reopen a session in Claude Code, in the folder it ran in            |
 | `cctab sessions export <id> -o session.md`            | Save a conversation as Markdown or JSON                             |
-| `cctab doctor`                                        | Find what bloats your context and CLAUDE.md · _coming soon_         |
+| `cctab doctor`                                        | What fills your context before you type, and what you never use     |
+| `cctab doctor --fix`                                  | Switch off unused plugins and skills (asks first; `--undo` reverts) |
 | `cctab ui`                                            | Local web dashboard · _coming soon_                                 |
 | `cctab run`                                           | Parallel Claude Code sessions on git worktrees · _coming soon_      |
 
@@ -43,6 +44,18 @@ Every command has `--help` with examples.
 
 Wherever a command takes a `<session>`, you can give `last`, the full id, its first few
 characters (`1a2b`), or part of the title (`"login bug"`). If several sessions match, cctab lists them.
+
+### What does every session cost before you type?
+
+Claude Code loads skill and agent descriptions, MCP tool names and server instructions, hook
+output, and your CLAUDE.md files into every session before your first prompt. `cctab doctor`
+measures each of them in your latest session, groups them by plugin, MCP server, or claude.ai
+connector, and puts them next to how often you used each one in the last 30 days (`--days`).
+
+`--fix` changes only two documented settings in `~/.claude/settings.json`: `enabledPlugins`
+(switch off a plugin) and `skillOverrides` (hide your own unused skills). It shows each change,
+asks, keeps a backup, and `cctab doctor --undo` restores exactly what it changed. MCP servers
+and claude.ai connectors are switched off in Claude Code with `/mcp`; doctor tells you which.
 
 ## Config
 
@@ -101,6 +114,9 @@ Your conversation text is only read when you ask for it:
   of your prompts and Claude's replies, never thinking, tool calls, or tool output. It is created
   by your first search, forgets transcripts Claude Code deletes, and `cctab sessions search --clear`
   removes it.
+- `cctab doctor` reads only names and sizes from a transcript's start, plus names of the tools,
+  skills, and agents you used. It reads your settings, and writes `settings.json` only with `--fix`
+  after you confirm.
 
 ## Contributing
 

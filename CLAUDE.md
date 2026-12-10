@@ -9,7 +9,7 @@ The hero feature is the **statusline**. Everything else (usage reports, and late
 is secondary. v0.1 must feel instant: one install command, value in under 30 seconds.
 
 Roadmap: v0.1 `usage` + `statusline` · v0.2 `sessions` · v0.3 `doctor` · v0.4 `ui` · v1.0 `run`.
-v0.1 and v0.2 are built (unpublished). Keep `core/` reusable by later commands.
+v0.1, v0.2, and v0.3 are built (unpublished). Keep `core/` reusable by later commands.
 
 ## Commands
 
@@ -29,7 +29,7 @@ node dist/cli.js usage --claude-dir tests/fixtures/claude   # try against fixtur
 ```
 src/
   core/        ALL knowledge of Claude Code's log format lives here (one-place fix when it changes)
-  commands/    one file per CLI command (usage, statusline, config, prices, sessions-*, stubs for later)
+  commands/    one file per CLI command (usage, statusline, config, prices, sessions-*, doctor*, stubs for later)
   statusline/  tiny fast entry: no commander, no zod; reads stdin + SQLite cache only
   utils/       formatting, colors, paths, dates
   cli.ts       commander wiring
@@ -55,6 +55,10 @@ Key facts (details in `docs/log-format.md`):
   Conversation text goes only into the opt-in `search*.sqlite` (`core/search.ts`, FTS5), built by
   `sessions search`, pruned when Claude Code deletes transcripts, removed by `--clear`.
   Never index thinking, tool calls, or tool output.
+- Doctor (v0.3): `core/startup.ts` reads session-start `attachment` records (log-format §10) into
+  items with a source; `core/usage-of.ts` counts tool/skill/agent use; `core/doctor.ts` groups and
+  suggests. `--fix` may only write documented settings.json keys (`enabledPlugins`, `skillOverrides`),
+  with confirm, backup, atomic write, and an undo journal. Never write `~/.claude.json`.
 
 Statusline flow (`src/statusline/`): `run.ts` reads stdin → `data.ts` gathers (today's cost is one
 SQL SUM on the read-only index; git branch read from `.git/HEAD`, never spawn git) → `themes.ts`

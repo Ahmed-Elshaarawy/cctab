@@ -290,3 +290,23 @@ Assistant content blocks are `text`, `thinking` (often an empty string: the text
 and `tool_use` (`name`, `input`). Lines are repeated per block (see §4); the reader dedups by
 `uuid`. Transcripts can be deleted by Claude Code (`cleanupPeriodDays`), while the usage index
 keeps their numbers, so session commands must handle a missing file.
+
+## 10. Startup context: `attachment` records before the first response
+
+Before the first assistant response, a main transcript holds `attachment` records describing what
+Claude Code put into context. `core/startup.ts` reads them (names and sizes only). Observed shapes:
+
+| `attachment.type`         | fields used                                                                                    | source of each item                                                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `skill_listing`           | `content` ("- name: description" or bare "- name", optional " (alias)"), `names`, `skillCount` | `plugin:skill` → plugin; else your own (folder in `skills/` or `commands/`) or bundled                                                                             |
+| `deferred_tools_delta`    | `addedNames`, `addedLines`, `surfacedDefinitions`                                              | `mcp__<server>__…`; `mcp__plugin_<plugin>_<server>__…`; `mcp__claude_ai_<Name>__…` (connector); else built-in                                                      |
+| `mcp_instructions_delta`  | `addedNames`, `addedBlocks`                                                                    | server name; `claude.ai X` is a connector                                                                                                                          |
+| `agent_listing_delta`     | `addedTypes`, `addedLines`, `builtInTypes`                                                     | `plugin:agent` → plugin; built-in list; else yours                                                                                                                 |
+| `hook_additional_context` | `content` (string array), `hookName`                                                           | not linked to its hook (ids differ): see below                                                                                                                     |
+| `hook_success`            | `hookEvent`, `command`                                                                         | plugin hooks are logged unexpanded (`${CLAUDE_PLUGIN_ROOT}/…`): match against the plugin's `hooks/hooks.json` (install path from `plugins/installed_plugins.json`) |
+| `instructions`            | `files[]` (`path`, `type`: User/Project/AutoMem…, `content`)                                   | CLAUDE.md and memory files                                                                                                                                         |
+
+MCP tools are deferred by default: only their names load at startup, while server instructions load
+in full. The first response's `input + cache_read + cache_creation` tokens is the exact startup
+total; what the attachments don't explain is Claude Code itself (system prompt, built-in tools).
+Item sizes are measured in characters (≈ 4 per token).
