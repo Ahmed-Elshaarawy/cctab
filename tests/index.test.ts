@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { runUsage } from "../src/commands/usage.js";
 import {
 	openDb,
 	queryEvents,
@@ -11,6 +12,7 @@ import {
 import { discoverLogFiles } from "../src/core/discover.js";
 import { totalInvalidLines, updateIndex } from "../src/core/indexer.js";
 import { parseFiles } from "../src/core/parser.js";
+import { claudeDirFromTranscript, indexFileName } from "../src/core/paths.js";
 import { ALL_TIME } from "../src/utils/dates.js";
 import { FIXTURE_CLAUDE_DIR, SID_A, SID_B } from "./helpers.js";
 
@@ -149,5 +151,50 @@ describe("queryEvents filters", () => {
 		expect(queryEvents(db, { ...ALL_TIME, project: "100%_nope" })).toHaveLength(
 			0,
 		);
+	});
+});
+
+describe("one index per Claude Code folder", () => {
+	it("keeps the default name for ~/.claude and hashes other folders", () => {
+		expect(indexFileName(path.join(os.homedir(), ".claude"))).toBe(
+			"index.sqlite",
+		);
+		const other = indexFileName(path.join(os.tmpdir(), "work-claude"));
+		expect(other).toMatch(/^index-[0-9a-f]+\.sqlite$/);
+		expect(indexFileName(path.join(os.tmpdir(), "work-claude"))).toBe(other);
+		expect(indexFileName(path.join(os.tmpdir(), "other-claude"))).not.toBe(
+			other,
+		);
+	});
+
+	it("finds the Claude folder of a transcript, subagents included", () => {
+		const root = path.join(os.tmpdir(), "cfg");
+		expect(
+			claudeDirFromTranscript(path.join(root, "projects", "-p", "s.jsonl")),
+		).toBe(path.resolve(root));
+		expect(
+			claudeDirFromTranscript(
+				path.join(root, "projects", "-p", "s", "subagents", "agent-1.jsonl"),
+			),
+		).toBe(path.resolve(root));
+		expect(
+			claudeDirFromTranscript(path.join(root, "elsewhere", "s.jsonl")),
+		).toBeNull();
+		expect(claudeDirFromTranscript(undefined)).toBeNull();
+	});
+
+	it("never mixes two folders in one report", async () => {
+		const usage = (claudeDir: string) =>
+			runUsage({ claudeDir, json: true }).then(
+				(s) => JSON.parse(s).periods.at(-1).responses,
+			);
+		const empty = path.join(
+			fs.mkdtempSync(path.join(os.tmpdir(), "cctab-empty-")),
+			"claude",
+		);
+		fs.mkdirSync(path.join(empty, "projects"), { recursive: true });
+		expect(await usage(FIXTURE_CLAUDE_DIR)).toBe(7);
+		expect(await usage(empty)).toBe(0);
+		expect(await usage(FIXTURE_CLAUDE_DIR)).toBe(7);
 	});
 });

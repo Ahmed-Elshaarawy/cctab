@@ -106,7 +106,8 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 				webSearchRequests: u.webSearchRequests,
 			};
 		});
-		if (reported.length === 0) {
+		// A process that hasn't spent anything yet writes $0 and no models: nothing to record.
+		if (reported.length === 0 && totalCostUSD > 0) {
 			reported.push({
 				sessionId,
 				startTime,

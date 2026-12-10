@@ -71,7 +71,7 @@ export function reconcileSessions(
 		}
 
 		const gaps: [string, number][] = [];
-		if (rep.some((r) => r.model === "")) {
+		if (rep.some((r) => r.model === "" && r.cost > 0)) {
 			// Old records: only the session total is known.
 			const total = rep.reduce((a, r) => a + r.cost, 0);
 			gaps.push([UNATTRIBUTED_MODEL, total - oursTotal]);

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type Database, loadSqlite } from "../utils/sqlite.js";
-import { cacheDir } from "./paths.js";
+import { cacheDir, indexFileName, resolveClaudeDir } from "./paths.js";
 import { eventCost, pricingVersion } from "./pricing.js";
 import { reconcileSessions } from "./reconcile.js";
 import type { UsageEvent } from "./types.js";
@@ -10,8 +10,9 @@ import type { UsageEvent } from "./types.js";
 /** Bump when the schema OR parsing rules change: the cache is then rebuilt from the logs. */
 export const SCHEMA_VERSION = 3;
 
-export const defaultDbPath = (): string =>
-	path.join(cacheDir(), "index.sqlite");
+/** The index for a Claude Code folder (default: $CLAUDE_CONFIG_DIR or ~/.claude). */
+export const defaultDbPath = (claudeDir: string = resolveClaudeDir()): string =>
+	path.join(cacheDir(), indexFileName(claudeDir));
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

@@ -278,7 +278,7 @@ async function install(opts: InstallOptions): Promise<void> {
 	if (theme) config.statusline.theme = theme;
 	config.statusline.installedCommand = command;
 	writeConfig(config);
-	startRefresh({ kind: "full" }, 0);
+	startRefresh({ kind: "full" }, resolveClaudeDir(opts.claudeDir), 0);
 
 	process.stdout.write(
 		`${c.green("✓")} Installed. Claude Code shows it on its next update, no restart needed.\n`,

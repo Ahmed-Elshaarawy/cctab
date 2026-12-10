@@ -76,6 +76,7 @@ Examples:
   $ cctab usage --project my-app --json
 
 --by day defaults to the last 30 days; other views default to all time.
+--since / --until without --by show a daily breakdown of that range.
 Costs are at API list prices, from your local Claude Code logs, and include Claude
 Code's background calls (titles, summaries) taken from its own session totals.
 On a subscription plan you pay a flat fee: set planMonthlyUSD (see \`cctab config\`)
@@ -92,7 +93,9 @@ export async function runUsage(
 	now = new Date(),
 	width = outputWidth(),
 ): Promise<string> {
-	const by = parseGroup(opts.by);
+	// A date range without --by means "show me that range": break it down by day.
+	const by =
+		parseGroup(opts.by) ?? (opts.since || opts.until ? "day" : undefined);
 	const limit = opts.limit ? Number.parseInt(opts.limit, 10) : 20;
 	if (!Number.isFinite(limit) || limit < 1)
 		throw new UserError("--limit must be a positive number.");
@@ -251,7 +254,7 @@ function footnotes(all: CostSummary, plan?: PlanComparison | null): string {
 	notes.push(
 		plan
 			? "At API list prices from local logs."
-			: "At API list prices from local logs. On a subscription plan, set planMonthlyUSD to compare (cctab config).",
+			: "At API list prices. On a subscription plan? Set planMonthlyUSD (cctab config).",
 	);
 	return `\n${notes.map((n) => pc.dim(n)).join("\n")}`;
 }

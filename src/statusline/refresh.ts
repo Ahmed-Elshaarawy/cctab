@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileState, getMeta, LAST_FULL_INDEX } from "../core/db.js";
-import { cacheDir } from "../core/paths.js";
+import { cacheDir, indexFileName } from "../core/paths.js";
 import type { Database } from "../utils/sqlite.js";
 
 /** A full scan of all projects at most this often (picks up other terminals' sessions). */
@@ -42,11 +42,18 @@ export function planRefresh(
 }
 
 /** Starts `cctab index` detached so it outlives the statusline process. Throttled via a lock file. */
-export function startRefresh(plan: RefreshPlan, now = Date.now()): boolean {
+export function startRefresh(
+	plan: RefreshPlan,
+	claudeDir?: string,
+	now = Date.now(),
+): boolean {
 	if (plan.kind === "none") return false;
 	const cli = fileURLToPath(new URL("./cli.js", import.meta.url));
 	if (!fs.existsSync(cli)) return false; // running from source (tests)
-	const lock = path.join(cacheDir(), "refresh.lock");
+	const lock = path.join(
+		cacheDir(),
+		claudeDir ? `refresh-${indexFileName(claudeDir)}.lock` : "refresh.lock",
+	);
 	try {
 		if (now - fs.statSync(lock).mtimeMs < SPAWN_THROTTLE_MS) return false;
 	} catch {
@@ -60,6 +67,7 @@ export function startRefresh(plan: RefreshPlan, now = Date.now()): boolean {
 			"index",
 			"--quiet",
 			...(plan.kind === "file" ? ["--file", plan.path] : []),
+			...(claudeDir ? ["--claude-dir", claudeDir] : []),
 		];
 		spawn(process.execPath, args, {
 			detached: true,

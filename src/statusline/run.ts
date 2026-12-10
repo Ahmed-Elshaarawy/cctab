@@ -1,5 +1,6 @@
 // The command Claude Code runs on every update. Rules: fast, read-only, never throws.
-import { openDbReadOnly } from "../core/db.js";
+import { defaultDbPath, openDbReadOnly } from "../core/db.js";
+import { claudeDirFromTranscript, resolveClaudeDir } from "../core/paths.js";
 import { readConfig, THEMES, type ThemeName } from "../utils/config.js";
 import { gather, modelName, parseInput, type StatusInput } from "./data.js";
 import { planRefresh, startRefresh } from "./refresh.js";
@@ -58,14 +59,16 @@ export async function runStatusline(
 		mark("stdin");
 		const config = readConfig();
 		mark("config");
-		const db = openDbReadOnly();
+		const claudeDir =
+			claudeDirFromTranscript(input.transcript_path) ?? resolveClaudeDir();
+		const db = openDbReadOnly(defaultDbPath(claudeDir));
 		mark("open db");
 		try {
 			const data = gather(input, db);
 			mark("gather");
 			const plan = planRefresh(db, input.transcript_path);
 			mark("plan");
-			startRefresh(plan);
+			startRefresh(plan, claudeDir);
 			mark(`refresh:${plan.kind}`);
 			return renderStatusline(data, {
 				theme: themeFromArgs(argv) ?? config.statusline.theme,

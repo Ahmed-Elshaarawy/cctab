@@ -133,3 +133,16 @@ describe("cctab usage", () => {
 		);
 	});
 });
+
+describe("date range without --by", () => {
+	it("shows a daily breakdown of the range instead of ignoring it", async () => {
+		const out = await runUsage(
+			{ claudeDir: FIXTURE_CLAUDE_DIR, since: "2026-12-05" },
+			new Date("2026-12-10T12:00:00Z"),
+			120,
+		);
+		expect(out).toContain("2026-12-05");
+		expect(out).not.toContain("2026-12-01");
+		expect(out).not.toContain("All time");
+	});
+});

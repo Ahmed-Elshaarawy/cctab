@@ -11,6 +11,40 @@ export function resolveClaudeDir(
 	return path.resolve(expandHome(raw));
 }
 
+/**
+ * The Claude Code folder a transcript belongs to: the parent of its "projects" ancestor.
+ * <claudeDir>/projects/<dir>/<session>.jsonl, or deeper for subagents.
+ */
+export function claudeDirFromTranscript(
+	file: string | undefined,
+): string | null {
+	if (!file) return null;
+	let dir = path.dirname(path.resolve(file));
+	for (let i = 0; i < 6; i++) {
+		if (path.basename(dir) === "projects") return path.dirname(dir);
+		const parent = path.dirname(dir);
+		if (parent === dir) break;
+		dir = parent;
+	}
+	return null;
+}
+
+/** One index per Claude Code folder, so --claude-dir never mixes two folders' usage. */
+export function indexFileName(claudeDir: string): string {
+	const norm = (p: string) => {
+		const r = path.resolve(p);
+		return process.platform === "win32" ? r.toLowerCase() : r;
+	};
+	const dir = norm(claudeDir);
+	if (dir === norm(path.join(os.homedir(), ".claude"))) return "index.sqlite";
+	let h = 0x811c9dc5; // FNV-1a
+	for (let i = 0; i < dir.length; i++) {
+		h ^= dir.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return `index-${(h >>> 0).toString(16)}.sqlite`;
+}
+
 export function expandHome(p: string): string {
 	if (p === "~") return os.homedir();
 	if (p.startsWith("~/") || p.startsWith("~\\"))

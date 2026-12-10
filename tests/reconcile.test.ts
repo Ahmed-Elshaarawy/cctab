@@ -75,6 +75,15 @@ describe("background cost from Claude Code's totals", () => {
 		expect(bg?.cost).toBeCloseTo(reported - transcripts, 10);
 	});
 
+	it("ignores a new process's $0 record without models", async () => {
+		const dir = fixturesWith(costState(1795000999999, 0));
+		const db = openDb(dbPath);
+		await updateIndex(db, discoverLogFiles(dir));
+		const models = aggregate(db, ALL_TIME, "model").map((r) => r.key);
+		expect(models).not.toContain("background");
+		expect(aggregate(db, ALL_TIME)[0]?.backgroundCost).toBeCloseTo(0.01, 10);
+	});
+
 	it("never subtracts when transcripts show more than Claude Code reported", async () => {
 		const dir = fixturesWith(
 			costState(1795000999999, 0, { "claude-opus-5-5": { costUSD: 0 } }),

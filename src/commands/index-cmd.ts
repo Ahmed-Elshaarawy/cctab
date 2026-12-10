@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { defaultDbPath, openDb } from "../core/db.js";
 import { logFileFromPath } from "../core/discover.js";
 import { updateIndex } from "../core/indexer.js";
+import { claudeDirFromTranscript, resolveClaudeDir } from "../core/paths.js";
 import { loadIndex } from "./shared.js";
 
 export function registerIndex(program: Command): void {
@@ -28,7 +29,10 @@ export function registerIndex(program: Command): void {
 				verbose?: boolean;
 			}) => {
 				if (opts.file) {
-					const db = openDb(defaultDbPath());
+					const dir =
+						claudeDirFromTranscript(opts.file) ??
+						resolveClaudeDir(opts.claudeDir);
+					const db = openDb(defaultDbPath(dir));
 					try {
 						await updateIndex(db, [logFileFromPath(opts.file)]);
 					} finally {

@@ -31,7 +31,7 @@ export async function loadIndex(opts: IndexOptions): Promise<LoadedIndex> {
 			`Claude Code data folder not found: ${claudeDir}\nUse --claude-dir <path> or set CLAUDE_CONFIG_DIR.`,
 		);
 	}
-	const dbPath = defaultDbPath();
+	const dbPath = defaultDbPath(claudeDir);
 	const firstRun = !fs.existsSync(dbPath);
 	const db = openDb(dbPath);
 	const files = discoverLogFiles(claudeDir);
