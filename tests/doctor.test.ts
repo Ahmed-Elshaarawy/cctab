@@ -10,7 +10,11 @@ import {
 	OWN,
 	readClaudeConfig,
 } from "../src/core/doctor.js";
-import type { StartupProfile } from "../src/core/startup.js";
+import {
+	type StartupProfile,
+	toolSource,
+	unifyServerNames,
+} from "../src/core/startup.js";
 import type { UsageCounts } from "../src/core/usage-of.js";
 import { FIXTURE_CLAUDE_DIR } from "./helpers.js";
 
@@ -220,6 +224,149 @@ describe("suggestions", () => {
 		expect(r.suggestions[0]).toMatchObject({
 			source: { name: "big" },
 			fix: { kind: "manual" },
+		});
+	});
+});
+
+describe("review fixes", () => {
+	const usage = (tools: Record<string, number> = {}): UsageCounts => ({
+		from: 0,
+		to: now,
+		sessions: 10,
+		tools: new Map(Object.entries(tools)),
+		skills: new Map(),
+		agents: new Map(),
+	});
+	const base = (
+		items: StartupProfile["items"],
+		cwd: string | null = null,
+	): StartupProfile => ({
+		sessionId: "s",
+		cwd,
+		ts: now,
+		baselineTokens: 60000,
+		hookCommands: ["node /x/hooks/start.js"],
+		items,
+	});
+	const config = (cwd = tmp()) => ({
+		claudeDir: cwd,
+		plugins: [
+			{
+				key: "hooky@m",
+				name: "hooky",
+				enabledInUserSettings: true,
+				installPath: null,
+			},
+		],
+		pluginHookCommands: new Map([["hooky", ["node /x/hooks/start.js"]]]),
+		skillOverrides: {},
+		disableClaudeAiConnectors: false,
+		configuredMcpServers: new Set<string>(),
+	});
+	const hook = (event: string, chars = 4000) => ({
+		kind: "hook" as const,
+		name: event,
+		source: { kind: "hook" as const, name: event },
+		chars,
+		event,
+	});
+
+	it("doesn't credit other hooks' output to a plugin's SessionStart hook", () => {
+		const r = buildReport({
+			profile: base([hook("UserPromptSubmit")]),
+			config: config(),
+			usage: usage(),
+			days: 30,
+		});
+		expect(r.sources.map((s) => s.source)).toEqual([
+			{ kind: "hook", name: "UserPromptSubmit hooks" },
+		]);
+		expect(r.suggestions).toEqual([]);
+	});
+
+	it("never calls a plugin that only adds hook output unused", () => {
+		const r = buildReport({
+			profile: base([hook("SessionStart")]),
+			config: config(),
+			usage: usage(),
+			days: 30,
+		});
+		expect(r.sources[0]).toMatchObject({
+			source: { kind: "plugin", name: "hooky" },
+			uses: null,
+		});
+		expect(r.suggestions).toEqual([]);
+	});
+
+	it("matches tools of a server whose name has dots to its instructions", () => {
+		const items = unifyServerNames([
+			{
+				kind: "instructions",
+				name: "claude.ai monday.com",
+				source: { kind: "connector", name: "claude.ai monday.com" },
+				chars: 4000,
+			},
+			{
+				kind: "tool",
+				name: "mcp__claude_ai_monday_com__get",
+				source: toolSource("mcp__claude_ai_monday_com__get"),
+				chars: 100,
+			},
+			{
+				kind: "instructions",
+				name: "my.server",
+				source: { kind: "mcp", name: "my.server" },
+				chars: 4000,
+			},
+		]);
+		const r = buildReport({
+			profile: base(items),
+			config: config(),
+			usage: usage({ mcp__claude_ai_monday_com__get: 5, mcp__my_server__x: 3 }),
+			days: 30,
+		});
+		expect(r.sources.map((s) => `${s.source.name}:${s.uses}`).sort()).toEqual([
+			"claude.ai monday.com:5",
+			"my.server:3",
+		]);
+		expect(r.suggestions).toEqual([]);
+	});
+
+	it("leaves a plugin that project settings switch on to you", () => {
+		const cwd = tmp();
+		fs.mkdirSync(path.join(cwd, ".claude"));
+		fs.writeFileSync(
+			path.join(cwd, ".claude", "settings.json"),
+			JSON.stringify({ enabledPlugins: { "hooky@m": true } }),
+		);
+		const items = [
+			{
+				kind: "skill" as const,
+				name: "hooky:a",
+				source: { kind: "plugin" as const, name: "hooky" },
+				chars: 4000,
+			},
+		];
+		const r = buildReport({
+			profile: base(items, cwd),
+			config: config(),
+			usage: usage(),
+			days: 30,
+		});
+		expect(r.suggestions[0]?.fix).toMatchObject({
+			kind: "manual",
+			how: expect.stringContaining("settings.json"),
+		});
+		// Without the project setting, cctab can switch it off.
+		const r2 = buildReport({
+			profile: base(items, tmp()),
+			config: config(),
+			usage: usage(),
+			days: 30,
+		});
+		expect(r2.suggestions[0]?.fix).toEqual({
+			kind: "disable-plugin",
+			key: "hooky@m",
 		});
 	});
 });

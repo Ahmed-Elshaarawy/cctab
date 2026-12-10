@@ -9,6 +9,7 @@ import {
 	type ItemKind,
 	type Source,
 	type StartupProfile,
+	serverKey,
 	toolSource,
 } from "./startup.js";
 import type { UsageCounts } from "./usage-of.js";
@@ -173,7 +174,12 @@ export function resolveSources(
 				? { kind: "standalone", name: OWN }
 				: { kind: "built-in", name: "Claude Code" };
 		if (source.kind === "memory") source = { kind: "memory", name: MEMORY };
-		if (item.kind === "hook" && source.kind === "hook") {
+		// Only SessionStart output can come from the SessionStart hooks we matched to plugins.
+		const fromSessionStart =
+			item.event === undefined || item.event === "SessionStart";
+		if (item.kind === "hook" && source.kind === "hook" && !fromSessionStart)
+			source = { kind: "hook", name: `${item.event} hooks` };
+		else if (item.kind === "hook" && source.kind === "hook") {
 			const [only] = [...hookPlugins];
 			if (hookPlugins.size === 1 && otherHooks === 0 && only)
 				source = { kind: "plugin", name: only };
@@ -238,12 +244,16 @@ function usesOf(
 ): number | null {
 	const sum = (m: Map<string, number>, pick: (k: string) => boolean) =>
 		[...m].reduce((n, [k, v]) => (pick(k) ? n + v : n), 0);
+	// Tool names carry the normalized server name ("monday.com" → monday_com).
+	const key = serverKey(source);
 	const toolFrom = (k: string) => {
 		const s = toolSource(k, plugins);
-		return s.kind === source.kind && s.name === source.name;
+		return s.kind === source.kind && serverKey(s) === key;
 	};
 	switch (source.kind) {
 		case "plugin":
+			// A plugin that only adds hook output works through its hooks: we can't count that.
+			if (items.every((i) => i.kind === "hook")) return null;
 			return (
 				sum(usage.skills, (k) => k.startsWith(`${source.name}:`)) +
 				sum(usage.agents, (k) => k.startsWith(`${source.name}:`)) +
@@ -264,15 +274,39 @@ function usesOf(
 	}
 }
 
+/**
+ * enabledPlugins keys switched on in a project's .claude/settings.json or settings.local.json.
+ * Those scopes win over ~/.claude/settings.json, so turning a plugin off there wouldn't help.
+ */
+export function projectEnabledPlugins(cwd: string | null): Map<string, string> {
+	const out = new Map<string, string>();
+	if (!cwd) return out;
+	for (const name of ["settings.json", "settings.local.json"]) {
+		const file = path.join(cwd, ".claude", name);
+		const j = readJson(file);
+		if (isObj(j) && isObj(j.enabledPlugins))
+			for (const [k, v] of Object.entries(j.enabledPlugins))
+				if (v === true) out.set(k, file);
+	}
+	return out;
+}
+
 function fixFor(
 	source: Source,
 	items: ContextItem[],
 	config: ClaudeConfig,
 	usage: UsageCounts,
+	projectPlugins: Map<string, string>,
 ): Fix | null {
 	switch (source.kind) {
 		case "plugin": {
 			const p = config.plugins.find((x) => x.name === source.name);
+			const project = p ? projectPlugins.get(p.key) : undefined;
+			if (p && project)
+				return {
+					kind: "manual",
+					how: `It is switched on in ${project}, which wins over ~/.claude/settings.json: set "${p.key}" to false there, or disable it in /plugin.`,
+				};
 			if (p?.enabledInUserSettings === true)
 				return { kind: "disable-plugin", key: p.key };
 			return {
@@ -326,6 +360,7 @@ export function buildReport({
 }: DoctorInput): DoctorReport {
 	const items = resolveSources(profile, config);
 	const plugins = config.plugins.map((p) => p.name);
+	const projectPlugins = projectEnabledPlugins(profile.cwd);
 	const groups = new Map<string, { source: Source; items: ContextItem[] }>();
 	for (const i of items) {
 		const k = sourceKey(i.source);
@@ -344,7 +379,7 @@ export function buildReport({
 				),
 				items: counts,
 				uses: usesOf(source, its, usage, plugins),
-				fix: fixFor(source, its, config, usage),
+				fix: fixFor(source, its, config, usage, projectPlugins),
 				unusedTokens:
 					source.kind === "standalone"
 						? Math.round(

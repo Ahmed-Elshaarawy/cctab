@@ -30,6 +30,8 @@ export interface ContextItem {
 	source: Source;
 	/** Characters this item adds to the context. */
 	chars: number;
+	/** For hook output: the hook event that produced it (SessionStart, UserPromptSubmit, …). */
+	event?: string;
 }
 
 export interface StartupProfile {
@@ -96,13 +98,51 @@ function serverSource(name: string, plugins: string[]): Source {
 	return viaTool.kind === "plugin" ? viaTool : { kind: "mcp", name };
 }
 
-/** The plugin a hook command runs from: …/plugins/cache/<marketplace>/<plugin>/… */
-export function pluginFromPath(command: string): string | null {
+/**
+ * The plugin a hook command runs from: …/plugins/cache/<marketplace>/<plugin>/…, or a
+ * marketplace checkout …/plugins/marketplaces/<marketplace>/[plugins/]<plugin>/….
+ * With a list of installed plugins, only those names are accepted.
+ */
+export function pluginFromPath(
+	command: string,
+	plugins: string[] = [],
+): string | null {
 	const m =
-		/[\\/]plugins[\\/](?:cache|marketplaces)[\\/][^\\/]+[\\/]([^\\/\s"']+)/.exec(
+		/[\\/]plugins[\\/](cache|marketplaces)[\\/][^\\/]+[\\/](?:(plugins)[\\/])?([^\\/\s"']+)/.exec(
 			command,
 		);
-	return m?.[1] ?? null;
+	if (!m) return null;
+	// In the cache, a plugin folder may itself be called "plugins".
+	const name = m[1] === "cache" && m[2] ? m[2] : (m[3] ?? null);
+	if (!name) return null;
+	return plugins.length === 0 || plugins.includes(name) ? name : null;
+}
+
+/**
+ * The key an MCP server's tools are named by: Claude Code turns every character outside
+ * [A-Za-z0-9_-] into "_" (so "claude.ai monday.com" → mcp__claude_ai_monday_com__…).
+ */
+export function serverKey(source: Source): string {
+	const norm = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
+	if (source.kind === "connector")
+		return `claude_ai_${norm(source.name.replace(/^claude\.ai /, ""))}`;
+	return norm(source.name);
+}
+
+/** Gives tool items the real server name from the instructions (tool names lose "." and " "). */
+export function unifyServerNames(items: ContextItem[]): ContextItem[] {
+	const real = new Map<string, Source>();
+	for (const i of items)
+		if (
+			i.kind === "instructions" &&
+			(i.source.kind === "mcp" || i.source.kind === "connector")
+		)
+			real.set(`${i.source.kind}\u0000${serverKey(i.source)}`, i.source);
+	return items.map((i) => {
+		if (i.source.kind !== "mcp" && i.source.kind !== "connector") return i;
+		const r = real.get(`${i.source.kind}\u0000${serverKey(i.source)}`);
+		return r ? { ...i, source: r } : i;
+	});
 }
 
 /** Items in one session-start attachment. `hookPlugins` maps hook toolUseIDs to plugins. */
@@ -188,6 +228,10 @@ export function attachmentItems(
 					? a.content
 					: "";
 			const hookName = typeof a.hookName === "string" ? a.hookName : "hook";
+			const event =
+				typeof a.hookEvent === "string"
+					? a.hookEvent
+					: hookName.split(":")[0] || undefined;
 			const plugin =
 				typeof a.toolUseID === "string"
 					? hookPlugins.get(a.toolUseID)
@@ -200,6 +244,7 @@ export function attachmentItems(
 						? { kind: "plugin", name: plugin }
 						: { kind: "hook", name: hookName },
 					chars: content.length,
+					...(event ? { event } : {}),
 				},
 			];
 		}
@@ -274,7 +319,7 @@ export async function readStartup(
 				typeof a.toolUseID === "string" &&
 				typeof a.command === "string"
 			) {
-				const plugin = pluginFromPath(a.command);
+				const plugin = pluginFromPath(a.command, plugins);
 				if (plugin) hookPlugins.set(a.toolUseID, plugin);
 			}
 			continue;
@@ -294,7 +339,9 @@ export async function readStartup(
 		}
 	}
 	if (profile.baselineTokens === null) return null;
+	const items: ContextItem[] = [];
 	for (const a of attachments)
-		profile.items.push(...attachmentItems(a, plugins, hookPlugins));
+		items.push(...attachmentItems(a, plugins, hookPlugins));
+	profile.items = unifyServerNames(items);
 	return profile;
 }

@@ -114,5 +114,19 @@ describe("sources", () => {
 			),
 		).toBe("tool");
 		expect(pluginFromPath("node /home/u/hooks/mine.js")).toBeNull();
+		// A marketplace checkout keeps plugins under plugins/; repo folders aren't plugins.
+		expect(
+			pluginFromPath(
+				"node ~/.claude/plugins/marketplaces/acme/plugins/foo/hooks/s.js",
+			),
+		).toBe("foo");
+		expect(
+			pluginFromPath("node ~/.claude/plugins/marketplaces/acme/hooks/s.js", [
+				"foo",
+			]),
+		).toBeNull();
+		expect(
+			pluginFromPath("node ~/.claude/plugins/cache/acme/plugins/1.0/s.js"),
+		).toBe("plugins");
 	});
 });
