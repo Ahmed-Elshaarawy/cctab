@@ -18,6 +18,7 @@ import { cErr, c as pc } from "../utils/colors.js";
 import { localDateTime } from "../utils/dates.js";
 import { baseName } from "../utils/format.js";
 import { type Column, renderTable } from "../utils/table.js";
+import { runFix, runUndo } from "./doctor-fix.js";
 import { withIndex } from "./sessions-shared.js";
 import { outputWidth, UserError } from "./shared.js";
 
@@ -27,6 +28,9 @@ export interface DoctorOptions {
 	json?: boolean;
 	claudeDir?: string;
 	verbose?: boolean;
+	fix?: boolean;
+	undo?: boolean;
+	yes?: boolean;
 }
 
 export function registerDoctor(program: Command): void {
@@ -41,6 +45,9 @@ export function registerDoctor(program: Command): void {
 			"analyze this session's startup (default: your latest)",
 		)
 		.option("--json", "machine-readable output")
+		.option("--fix", "apply the suggestions cctab can apply (asks first)")
+		.option("--undo", "revert the last --fix")
+		.option("-y, --yes", "with --fix: apply without asking")
 		.option(
 			"--claude-dir <path>",
 			"Claude Code data folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)",
@@ -57,10 +64,30 @@ server, or connector, and compares them with what you actually used.
 Examples:
   $ cctab doctor
   $ cctab doctor --days 90
-  $ cctab doctor --session last --json`,
+  $ cctab doctor --session last --json
+  $ cctab doctor --fix         switch off unused plugins, hide unused skills
+  $ cctab doctor --undo
+
+--fix changes only documented keys in settings.json: enabledPlugins (plugins)
+and skillOverrides (your own skills). It asks about each change, keeps a
+backup, and --undo reverts it. MCP servers and claude.ai connectors are
+switched off in Claude Code with /mcp; doctor says which ones.`,
 		)
 		.action(async (opts: DoctorOptions) => {
-			process.stdout.write(`${await runDoctor(opts)}\n`);
+			if (opts.undo) {
+				runUndo();
+				return;
+			}
+			if (!opts.fix) {
+				process.stdout.write(`${await runDoctor(opts)}\n`);
+				return;
+			}
+			if (opts.json) throw new UserError("--fix and --json can't be combined.");
+			const a = await analyze(opts);
+			process.stdout.write(
+				`${renderReport(a.report, a.broken, outputWidth())}\n\n`,
+			);
+			await runFix(a.claudeDir, a.report.suggestions, { yes: opts.yes });
 		});
 }
 
@@ -100,6 +127,22 @@ export async function runDoctor(
 	now = Date.now(),
 	width = outputWidth(),
 ): Promise<string> {
+	const { report, broken } = await analyze(opts, now);
+	if (opts.json)
+		return JSON.stringify({ ...report, brokenImports: broken }, null, 2);
+	return renderReport(report, broken, width);
+}
+
+export interface Analysis {
+	report: DoctorReport;
+	broken: { file: string; ref: string }[];
+	claudeDir: string;
+}
+
+export async function analyze(
+	opts: DoctorOptions,
+	now = Date.now(),
+): Promise<Analysis> {
 	const days = opts.days ? Number.parseInt(opts.days, 10) : 30;
 	if (!Number.isFinite(days) || days < 1)
 		throw new UserError("--days must be a positive number.");
@@ -146,9 +189,7 @@ export async function runDoctor(
 		.filter((i) => i.kind === "memory")
 		.map((i) => i.name);
 	const broken = brokenImports(memoryFiles);
-	if (opts.json)
-		return JSON.stringify({ ...report, brokenImports: broken }, null, 2);
-	return renderReport(report, broken, width);
+	return { report, broken, claudeDir };
 }
 
 /** Sources smaller than this share one table row. */
