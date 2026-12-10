@@ -4,6 +4,7 @@ import { c as pc } from "../utils/colors.js";
 import { localDateTime, rangeFromArgs } from "../utils/dates.js";
 import { baseName } from "../utils/format.js";
 import { type Column, renderTable } from "../utils/table.js";
+import { registerSessionsExport } from "./sessions-export.js";
 import {
 	sessionCost,
 	sessionJson,
@@ -57,6 +58,7 @@ In the subcommands, <session> is "last", an id or its first characters, or part 
 			process.stdout.write(`${await runSessionsList(opts)}\n`);
 		});
 	registerSessionsShow(cmd);
+	registerSessionsExport(cmd);
 }
 
 export async function runSessionsList(
