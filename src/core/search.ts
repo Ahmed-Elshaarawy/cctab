@@ -41,7 +41,38 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
 );
 `;
 
+let fts5: boolean | undefined;
+/**
+ * Does this Node.js's built-in SQLite have full-text search (FTS5)? Some Node 22 releases ship
+ * without it; everything but search works there.
+ */
+export function hasFullTextSearch(): boolean {
+	if (fts5 === undefined) {
+		const { DatabaseSync } = loadSqlite();
+		const db = new DatabaseSync(":memory:");
+		try {
+			db.exec("CREATE VIRTUAL TABLE probe USING fts5(x)");
+			fts5 = true;
+		} catch {
+			fts5 = false;
+		} finally {
+			db.close();
+		}
+	}
+	return fts5;
+}
+
+export class NoFullTextSearchError extends Error {
+	constructor() {
+		super(
+			`Search needs full-text search in Node.js's built-in SQLite, and Node.js ${process.version} doesn't have it. Update Node.js (the latest 22.x or 24.x has it); every other cctab command works on this version.`,
+		);
+	}
+}
+
 export function openSearchDb(dbPath: string): Database {
+	// Checked first, so no empty index file is left behind.
+	if (!hasFullTextSearch()) throw new NoFullTextSearchError();
 	fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 	const { DatabaseSync } = loadSqlite();
 	const db = new DatabaseSync(dbPath);

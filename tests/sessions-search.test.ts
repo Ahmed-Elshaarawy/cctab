@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { clip, runSessionsSearch } from "../src/commands/sessions-search.js";
 import { discoverLogFiles } from "../src/core/discover.js";
 import {
+	hasFullTextSearch,
 	MARK_END,
 	MARK_START,
 	openSearchDb,
@@ -45,7 +46,10 @@ describe("toFtsQuery", () => {
 	});
 });
 
-describe("search index", () => {
+// Some Node 22 releases build SQLite without FTS5; search refuses clearly there (tested below).
+const fts = hasFullTextSearch();
+
+describe.skipIf(!fts)("search index", () => {
 	it("indexes prompts and replies only, and updates incrementally", async () => {
 		const dir = copyFixtures();
 		const db = openSearchDb(searchDbPath(dir));
@@ -108,7 +112,25 @@ describe("search index", () => {
 	});
 });
 
-describe("cctab sessions search", () => {
+describe.runIf(!fts)("without FTS5 in Node's SQLite", () => {
+	it("refuses with a clear message and leaves no index file behind", async () => {
+		const cache = fs.mkdtempSync(path.join(os.tmpdir(), "cctab-nofts-"));
+		const prev = process.env.CCTAB_CACHE_DIR;
+		process.env.CCTAB_CACHE_DIR = cache;
+		try {
+			await expect(
+				runSessionsSearch("anything", { claudeDir: FIXTURE_CLAUDE_DIR }),
+			).rejects.toThrow(/full-text search/);
+			expect(
+				fs.readdirSync(cache).filter((f) => f.startsWith("search")),
+			).toEqual([]);
+		} finally {
+			process.env.CCTAB_CACHE_DIR = prev;
+		}
+	});
+});
+
+describe.skipIf(!fts)("cctab sessions search", () => {
 	it("groups matches by session with highlighted snippets", async () => {
 		expect(await search("login")).toMatchSnapshot();
 	});

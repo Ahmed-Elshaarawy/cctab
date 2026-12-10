@@ -16,7 +16,7 @@ and today's cost across every session:
 Opus 5.5 · ctx 42% · $1.84 session · $23.47 today · 5h 31% · main
 ```
 
-Requires Node.js 22.13 or newer. It shows you the change to `settings.json` and asks before writing.
+Requires Node.js 22.13 or newer (`sessions search` needs a Node.js build whose SQLite has full-text search; recent 22.x and 24.x do). It shows you the change to `settings.json` and asks before writing.
 Just want a report? `npx cctab usage` works without installing.
 
 ## Contents

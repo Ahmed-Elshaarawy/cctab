@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { browserCommand } from "../src/commands/ui.js";
 import { runUsage } from "../src/commands/usage.js";
+import { hasFullTextSearch } from "../src/core/search.js";
 import {
 	allowedHost,
 	startUiServer,
@@ -128,20 +129,23 @@ describe("cctab ui server: API is the CLI's JSON", () => {
 		expect(byModel.groupBy).toBe("model");
 	});
 
-	it("sessions, one session, its conversation, and search", async () => {
-		const list = await api("/api/sessions");
-		expect(list.sessions ?? list).toBeTruthy();
-		const show = await api("/api/session?ref=alpha");
-		expect(show.id ?? show.session?.id).toMatch(/^11111111/);
-		const conv = await api("/api/conversation?ref=alpha");
-		expect(JSON.stringify(conv)).toContain("flaky login test");
-		const hits = await api("/api/search?q=login");
-		expect(JSON.stringify(hits)).toContain("11111111");
-		// The page gets unambiguous match markers, not the CLI's "**".
-		const text = hits.sessions[0].snippets[0].text as string;
-		expect(text.toLowerCase()).toContain("\u0001login\u0002");
-		expect(text).not.toContain("**");
-	});
+	it.skipIf(!hasFullTextSearch())(
+		"sessions, one session, its conversation, and search",
+		async () => {
+			const list = await api("/api/sessions");
+			expect(list.sessions ?? list).toBeTruthy();
+			const show = await api("/api/session?ref=alpha");
+			expect(show.id ?? show.session?.id).toMatch(/^11111111/);
+			const conv = await api("/api/conversation?ref=alpha");
+			expect(JSON.stringify(conv)).toContain("flaky login test");
+			const hits = await api("/api/search?q=login");
+			expect(JSON.stringify(hits)).toContain("11111111");
+			// The page gets unambiguous match markers, not the CLI's "**".
+			const text = hits.sessions[0].snippets[0].text as string;
+			expect(text.toLowerCase()).toContain("\u0001login\u0002");
+			expect(text).not.toContain("**");
+		},
+	);
 
 	it("doctor", async () => {
 		const d = await api("/api/doctor");

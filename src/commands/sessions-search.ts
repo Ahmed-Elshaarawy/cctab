@@ -5,6 +5,7 @@ import { resolveClaudeDir } from "../core/paths.js";
 import {
 	MARK_END,
 	MARK_START,
+	NoFullTextSearchError,
 	openSearchDb,
 	type SearchHit,
 	searchDbPath,
@@ -125,7 +126,14 @@ export async function runSessionsSearch(
 	return withIndex(opts, async (db) => {
 		const dbPath = searchDbPath(claudeDir);
 		const firstRun = !fs.existsSync(dbPath);
-		const sdb = openSearchDb(dbPath);
+		let sdb: ReturnType<typeof openSearchDb>;
+		try {
+			sdb = openSearchDb(dbPath);
+		} catch (err) {
+			if (err instanceof NoFullTextSearchError)
+				throw new UserError(err.message);
+			throw err;
+		}
 		try {
 			const files = discoverLogFiles(claudeDir);
 			const showProgress =

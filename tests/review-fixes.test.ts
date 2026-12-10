@@ -10,6 +10,7 @@ import { openDb } from "../src/core/db.js";
 import { discoverLogFiles } from "../src/core/discover.js";
 import { updateIndex } from "../src/core/indexer.js";
 import {
+	hasFullTextSearch,
 	openSearchDb,
 	searchDbPath,
 	searchMessages,
@@ -119,7 +120,9 @@ describe("export", () => {
 	});
 });
 
-describe("record uuids repeated in another session", () => {
+const fts = hasFullTextSearch();
+
+describe.skipIf(!fts)("record uuids repeated in another session", () => {
 	it("count for both sessions, in the usage index and the search index", async () => {
 		const dir = copyFixtures();
 		const fork = "33333333-3333-4333-8333-333333333333";
@@ -154,7 +157,7 @@ describe("record uuids repeated in another session", () => {
 	});
 });
 
-describe("search", () => {
+describe.skipIf(!fts)("search", () => {
 	it("applies --project before the result cap", async () => {
 		const dir = copyFixtures();
 		// 1,100 matching messages in project alpha would fill the cap before any beta match.
