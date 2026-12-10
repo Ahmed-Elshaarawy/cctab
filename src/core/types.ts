@@ -1,0 +1,46 @@
+/** One billable API response, deduplicated by `key`. Produced only by core/parser.ts. */
+export interface UsageEvent {
+	/** Dedup key: `message.id:requestId` (falls back to message.id, then record uuid). */
+	key: string;
+	sessionId: string;
+	/** Epoch milliseconds (UTC). */
+	timestamp: number;
+	model: string;
+	/** Real project path from the record's `cwd`; falls back to the encoded dir name. */
+	project: string;
+	/** Encoded project directory name under projects/ (stable grouping key). */
+	projectDir: string;
+	gitBranch: string | null;
+	isSidechain: boolean;
+	inputTokens: number;
+	outputTokens: number;
+	cacheWrite5mTokens: number;
+	cacheWrite1hTokens: number;
+	cacheReadTokens: number;
+	webSearchRequests: number;
+	fast: boolean;
+}
+
+/** A session log file found on disk. */
+export interface LogFile {
+	path: string;
+	/** Encoded project directory name (never decode it, see docs/log-format.md). */
+	projectDir: string;
+	sessionId: string;
+	isSubagent: boolean;
+}
+
+export interface TokenTotals {
+	inputTokens: number;
+	outputTokens: number;
+	cacheWrite5mTokens: number;
+	cacheWrite1hTokens: number;
+	cacheReadTokens: number;
+}
+
+export const totalTokens = (t: TokenTotals): number =>
+	t.inputTokens +
+	t.outputTokens +
+	t.cacheWrite5mTokens +
+	t.cacheWrite1hTokens +
+	t.cacheReadTokens;
