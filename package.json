@@ -1,6 +1,6 @@
 {
 	"name": "cctab",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"description": "Know exactly what Claude Code costs you — live in your statusline.",
 	"keywords": [
 		"claude",

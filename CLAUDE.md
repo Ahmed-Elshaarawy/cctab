@@ -9,7 +9,7 @@ The hero feature is the **statusline**. Everything else (usage reports, and late
 is secondary. v0.1 must feel instant: one install command, value in under 30 seconds.
 
 Roadmap: v0.1 `usage` + `statusline` · v0.2 `sessions` · v0.3 `doctor` · v0.4 `ui` · v1.0 `run`.
-v0.1–v1.0 are built (unpublished). Keep `core/` reusable by later commands.
+v0.1–v1.0 are built; 1.0.0 is the first npm release. Keep `core/` reusable by later commands.
 
 ## Commands
 

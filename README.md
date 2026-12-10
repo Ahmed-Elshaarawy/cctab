@@ -3,7 +3,7 @@
 **Know exactly what Claude Code costs you — live in your statusline.**
 
 ![cctab demo](docs/demo.gif)
-<!-- Recorded with vhs: docs/demo.tape, docs/sessions.tape, docs/doctor.tape (synthetic data only) -->
+<!-- Recorded with vhs: docs/*.tape (invented demo data only) -->
 
 ```sh
 npm install -g cctab && cctab statusline install
@@ -180,6 +180,8 @@ Done. Total $0.01 (Claude Code's own estimate)
   #1 done: 1 file changed, 1 insertion(+), 1 deletion(-)
      cd "~/code/demo.cctab/72b26b-1"  ·  claude --resume 3e9c41d2-7b05-4f8a-9c16-2d84e07a5b13
 ```
+
+![cctab run demo](docs/run.gif)
 
 Each run works in a new git worktree on a new branch (`cctab/<run>-<n>`), so your own checkout
 is never touched. Runs may edit files in their worktree; anything else that would need your

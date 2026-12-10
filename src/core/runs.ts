@@ -256,3 +256,28 @@ export function removeWorktree(
 		return false;
 	}
 }
+
+/**
+ * A worktree path as the user should see it: relative to the current folder when that is short
+ * (`../shop-api.cctab/1a2b3c-1`), otherwise absolute. Both sides are resolved to their on-disk
+ * spelling first (git prints long paths; Windows may hand us 8.3 or substituted-drive ones).
+ */
+export function displayPath(p: string, cwd: string = process.cwd()): string {
+	const real = (x: string) => {
+		try {
+			return fs.realpathSync.native(x);
+		} catch {
+			return path.resolve(x);
+		}
+	};
+	let target = path.resolve(p);
+	try {
+		target = fs.realpathSync.native(target);
+	} catch {
+		// Doesn't exist (yet or any more): keep it as given.
+	}
+	const rel = path.relative(real(cwd), target);
+	if (!rel || path.isAbsolute(rel)) return p;
+	const ups = rel.split(/[\\/]/).filter((s) => s === "..").length;
+	return ups <= 2 ? rel : p;
+}

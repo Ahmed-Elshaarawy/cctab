@@ -4,6 +4,7 @@ import path from "node:path";
 import { listWorktrees, type Worktree } from "../core/git.js";
 import {
 	cleanVerdict,
+	displayPath,
 	forgetRun,
 	isAlive,
 	type Run,
@@ -89,13 +90,13 @@ export async function cleanRuns(out: Out, yes = false): Promise<void> {
 			`${pc.bold("Remove")} (finished, nothing uncommitted, nothing unmerged):\n`,
 		);
 		for (const p of remove)
-			out.write(`  ${p.item.path}  ${pc.dim(p.item.branch)}\n`);
+			out.write(`  ${displayPath(p.item.path)}  ${pc.dim(p.item.branch)}\n`);
 	}
 	if (keep.length > 0) {
 		out.write(`${pc.bold("Keep")}:\n`);
 		for (const p of keep)
 			out.write(
-				`  ${p.item.path}  ${pc.dim(p.verdict.action === "keep" ? p.verdict.reason : "")}\n`,
+				`  ${displayPath(p.item.path)}  ${pc.dim(p.verdict.action === "keep" ? p.verdict.reason : "")}\n`,
 			);
 	}
 	if (remove.length > 0 && !yes) {
@@ -117,12 +118,12 @@ export async function cleanRuns(out: Out, yes = false): Promise<void> {
 			const branchGone = removeWorktree(p.run, p.item, p.verdict.staleLock);
 			gone.add(p.item);
 			out.write(
-				`${pc.green("✓")} removed ${p.item.path}${branchGone ? "" : pc.dim(` (branch ${p.item.branch} kept: git says it isn't merged)`)}\n`,
+				`${pc.green("✓")} removed ${displayPath(p.item.path)}${branchGone ? "" : pc.dim(` (branch ${p.item.branch} kept: git says it isn't merged)`)}\n`,
 			);
 		} catch (err) {
 			// git refused (something changed since the check): leave it exactly as it is.
 			out.write(
-				`${pc.yellow("!")} kept ${p.item.path}: ${(err as Error).message.split("\n")[0]}\n`,
+				`${pc.yellow("!")} kept ${displayPath(p.item.path)}: ${(err as Error).message.split("\n")[0]}\n`,
 			);
 		}
 	}

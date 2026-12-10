@@ -20,6 +20,7 @@ import {
 import {
 	branchName,
 	createWorktree,
+	displayPath,
 	forgetRun,
 	type ItemStatus,
 	newRunId,
@@ -285,7 +286,7 @@ export async function startRun(o: RunOptions): Promise<Run> {
 	const lines = [
 		`${pc.bold("cctab run")} ${pc.dim(run.id)}: ${o.n} unattended Claude Code run${o.n === 1 ? "" : "s"} of`,
 		`  ${truncate(stripControl(o.task).replace(/\s+/g, " "), 100)}`,
-		`  from ${base}, each in a new worktree next to the repo (${pc.dim(`${repo}.cctab/`)})`,
+		`  from ${base}, each in a new worktree next to the repo (${pc.dim(`${displayPath(`${repo}.cctab`, cwd)}/`)})`,
 		`  They may edit files in their own worktree; anything else that needs approval is denied.`,
 		o.budget !== undefined
 			? `  Budget ${formatCost(o.budget)} in all (${formatCost(o.budget / o.n)} per run; Claude Code may overshoot a little).`
@@ -550,7 +551,7 @@ function summary(out: NodeJS.WritableStream, run: Run, live: Live[]): void {
 		if (item.status === "failed" && item.result)
 			lines.push(`     ${pc.dim(item.result)}`);
 		lines.push(
-			`     ${pc.dim(`cd "${item.path}"  ·  claude --resume ${item.sessionId}`)}`,
+			`     ${pc.dim(`cd "${displayPath(item.path)}"  ·  claude --resume ${item.sessionId}`)}`,
 		);
 	}
 	lines.push(

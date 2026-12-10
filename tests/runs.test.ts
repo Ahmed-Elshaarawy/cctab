@@ -169,3 +169,20 @@ describe("run worktrees", () => {
 		expect(readRuns().map((r) => r.id)).toEqual(["bbbbbb"]);
 	});
 });
+
+describe("displayPath", () => {
+	it("shows a worktree next to the repo relative to the repo, and far-away paths in full", async () => {
+		const { displayPath } = await import("../src/core/runs.js");
+		const root = tmp();
+		const repoDir = path.join(root, "app");
+		const wt = path.join(root, "app.cctab", "abc123-1");
+		fs.mkdirSync(repoDir);
+		fs.mkdirSync(wt, { recursive: true });
+		expect(displayPath(wt, repoDir)).toBe(
+			path.join("..", "app.cctab", "abc123-1"),
+		);
+		const far = path.join(tmp(), "x", "y", "z");
+		fs.mkdirSync(far, { recursive: true });
+		expect(displayPath(wt, far)).toBe(wt);
+	});
+});
