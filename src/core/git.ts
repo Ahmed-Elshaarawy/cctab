@@ -99,7 +99,7 @@ export function branchExists(cwd: string, branch: string): boolean {
 export function changeSummary(worktree: string, baseSha: string): string {
 	try {
 		// Count untracked files too: diff only sees tracked ones.
-		const tracked = git(worktree, ["diff", "--shortstat", baseSha]);
+		const tracked = git(worktree, ["diff", "--shortstat", baseSha]).trim();
 		const untracked = git(worktree, [
 			"ls-files",
 			"--others",
