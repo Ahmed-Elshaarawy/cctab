@@ -11,6 +11,7 @@ import {
 	totalTokens,
 	ymd,
 } from "./format.js";
+import { showError } from "./widgets.js";
 
 interface Summary {
 	cost: number | null;
@@ -79,7 +80,7 @@ function filters(onChange: () => void): HTMLElement {
 		{ "aria-label": "Project" },
 		h("option", { value: "" }, "All projects"),
 		...(projects ?? []).map((p) => {
-			const value = p.project ?? p.key;
+			const value = p.key; // the exact project path (the server matches it exactly)
 			return h(
 				"option",
 				{ value, selected: state.project === value },
@@ -164,7 +165,7 @@ export async function costsView(root: HTMLElement): Promise<void> {
 
 		fill(
 			root,
-			filters(() => void render()),
+			filters(() => void render().catch((err) => showError(root, err))),
 			tiles,
 			chartCard(
 				"Cost per day",

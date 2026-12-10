@@ -90,6 +90,8 @@ export function apiRoutes(
 				since: opt(q, "since"),
 				until: opt(q, "until"),
 				project: opt(q, "project"),
+				// The page's project picker sends exact paths.
+				projectExact: true,
 			}),
 		"/api/sessions": (q) =>
 			runSessionsList({
@@ -120,6 +122,14 @@ export function apiRoutes(
 	};
 }
 
+/** Only this server's own address (browsers leave out ":80" on port 80). Blocks DNS rebinding. */
+export function allowedHost(host: string | undefined, port: number): boolean {
+	const names = ["127.0.0.1", "localhost"];
+	const ok = names.map((n) => `${n}:${port}`);
+	if (port === 80) ok.push(...names);
+	return host !== undefined && ok.includes(host);
+}
+
 function tokensMatch(given: string | string[] | undefined, token: string) {
 	if (typeof given !== "string" || given.length !== token.length) return false;
 	return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token));
@@ -148,7 +158,7 @@ export async function startUiServer(
 			return json(405, { error: "The dashboard is read-only." });
 		}
 		const host = req.headers.host;
-		if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
+		if (!allowedHost(host, port))
 			return json(403, { error: "Unexpected host." });
 
 		const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);

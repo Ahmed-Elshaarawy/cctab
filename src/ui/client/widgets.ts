@@ -1,4 +1,5 @@
-import { h } from "./dom.js";
+import { ApiError } from "./api.js";
+import { fill, h } from "./dom.js";
 
 /** A command with a Copy button: the dashboard never runs anything itself. */
 export function copyCommand(command: string, label?: string): HTMLElement {
@@ -44,4 +45,19 @@ export function highlighted(text: string): Node[] {
 
 export function empty(text: string): HTMLElement {
 	return h("div", { class: "empty muted" }, text);
+}
+
+/** Replaces a view with an error (for re-renders after a filter change). */
+export function showError(root: HTMLElement, err: unknown): void {
+	root.classList.remove("loading");
+	fill(
+		root,
+		h(
+			"div",
+			{ class: "error", role: "alert" },
+			err instanceof ApiError
+				? err.message
+				: "Something went wrong. See the terminal where cctab ui runs.",
+		),
+	);
 }

@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { browserCommand } from "../src/commands/ui.js";
+import { runUsage } from "../src/commands/usage.js";
 import {
+	allowedHost,
 	startUiServer,
 	TOKEN_HEADER,
 	type UiServer,
@@ -158,6 +160,37 @@ describe("cctab ui server: API is the CLI's JSON", () => {
 		const before = fs.readdirSync(process.cwd());
 		await api("/api/conversation?ref=alpha");
 		expect(fs.readdirSync(process.cwd())).toEqual(before);
+	});
+});
+
+describe("review fixes", () => {
+	it("accepts the bare host on port 80, where browsers drop :80", () => {
+		expect(allowedHost("127.0.0.1", 80)).toBe(true);
+		expect(allowedHost("localhost:80", 80)).toBe(true);
+		expect(allowedHost("127.0.0.1", 4848)).toBe(false);
+		expect(allowedHost("evil.example", 80)).toBe(false);
+		expect(allowedHost(undefined, 80)).toBe(false);
+	});
+
+	it("filters the dashboard by the exact project, while the CLI keeps substring matching", async () => {
+		const exact = await api("/api/usage?by=project&project=/home/dev/alpha");
+		expect(exact.rows.map((r: { key: string }) => r.key)).toEqual([
+			"/home/dev/alpha",
+		]);
+		// A prefix of a project's path must not pull that project in.
+		const prefix = await api("/api/usage?by=project&project=/home/dev/alph");
+		expect(prefix.rows).toEqual([]);
+		const cli = JSON.parse(
+			await runUsage({
+				claudeDir: FIXTURE_CLAUDE_DIR,
+				json: true,
+				by: "project",
+				project: "alph",
+			}),
+		);
+		expect(cli.rows.map((r: { key: string }) => r.key)).toEqual([
+			"/home/dev/alpha",
+		]);
 	});
 });
 

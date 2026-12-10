@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { barList, chartCard, hideTip, showTip, type TipRow } from "./charts.js";
 import { type Child, fill, h } from "./dom.js";
 import { compact, dateTime, plural } from "./format.js";
-import { copyCommand, empty } from "./widgets.js";
+import { copyCommand, empty, showError } from "./widgets.js";
 
 interface Source {
 	kind: string;
@@ -218,7 +218,7 @@ export async function doctorView(root: HTMLElement): Promise<void> {
 			);
 			b.addEventListener("click", () => {
 				state.days = d;
-				void doctorView(root);
+				doctorView(root).catch((err) => showError(root, err));
 			});
 			return b;
 		}),

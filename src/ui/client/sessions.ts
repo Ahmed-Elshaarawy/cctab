@@ -28,7 +28,9 @@ type Entry =
 	| { kind: "text" | "thinking"; text: string; time: string }
 	| { kind: "tool"; name: string; summary: string; time: string }
 	| { kind: "interrupted" | "compacted"; time: string };
-interface Hit extends Session {
+/** A hit's session fields are missing when the usage index hasn't seen the session yet. */
+interface Hit extends Partial<Session> {
+	id: string;
 	matches: number;
 	snippets: {
 		role: "you" | "claude";
@@ -38,7 +40,11 @@ interface Hit extends Session {
 	}[];
 }
 
-const titleOf = (s: Session) => s.title ?? `(untitled) ${baseName(s.project)}`;
+const titleOf = (s: Partial<Session> & { id: string }) =>
+	s.title ??
+	(s.project
+		? `(untitled) ${baseName(s.project)}`
+		: `Session ${s.id.slice(0, 8)}`);
 const costText = (s: Session) => `${money(s.cost)}${s.costComplete ? "" : "*"}`;
 
 // ── list and search ────────────────────────────────────────────────────────
@@ -98,7 +104,7 @@ function hitList(hits: Hit[], total: number): HTMLElement {
 					h(
 						"span",
 						{ class: "muted" },
-						`${baseName(s.project)} · ${dateTime(s.lastActive)} · ${`${s.matches} ${s.matches === 1 ? "match" : "matches"}`}`,
+						`${s.project ? `${baseName(s.project)} · ` : ""}${dateTime(s.lastActive ?? null)} · ${`${s.matches} ${s.matches === 1 ? "match" : "matches"}`}`,
 					),
 				),
 				...s.snippets.map((m) =>

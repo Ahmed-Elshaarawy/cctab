@@ -35,6 +35,8 @@ export interface UsageOptions {
 	claudeDir?: string;
 	verbose?: boolean;
 	transcriptsOnly?: boolean;
+	/** Internal (cctab ui): `project` is an exact project path, not a substring. */
+	projectExact?: boolean;
 }
 
 export function registerUsage(program: Command): void {
@@ -119,8 +121,9 @@ export async function runUsage(
 	try {
 		const background = !opts.transcriptsOnly;
 		if (!by) {
-			const periods = periodSummaries(db, opts.project, now, background);
-			const plan = planComparison(db, opts.project, now, background);
+			const exact = opts.projectExact === true;
+			const periods = periodSummaries(db, opts.project, now, background, exact);
+			const plan = planComparison(db, opts.project, now, background, exact);
 			return opts.json
 				? JSON.stringify(periodsJson(periods, plan), null, 2)
 				: renderPeriods(periods, width, plan);
@@ -133,7 +136,12 @@ export async function runUsage(
 			by,
 			aggregate(
 				db,
-				{ ...range, project: opts.project, background },
+				{
+					...range,
+					project: opts.project,
+					projectExact: opts.projectExact,
+					background,
+				},
 				SQL_GROUP[by],
 			),
 			titles,
@@ -168,10 +176,16 @@ export function periodSummaries(
 	project: string | undefined,
 	now: Date,
 	background = true,
+	projectExact = false,
 ): PeriodSummary[] {
 	return PERIODS.map(([label, days]) => {
 		const range = days ? lastDays(days, now) : ALL_TIME;
-		const [row] = aggregate(db, { ...range, project, background });
+		const [row] = aggregate(db, {
+			...range,
+			project,
+			projectExact,
+			background,
+		});
 		return [label, row ? toSummary(row) : emptySummary()];
 	});
 }
@@ -188,6 +202,7 @@ function planComparison(
 	project: string | undefined,
 	now: Date,
 	background: boolean,
+	projectExact = false,
 ): PlanComparison | null {
 	const monthlyUSD = readConfig().planMonthlyUSD;
 	if (!monthlyUSD) return null;
@@ -196,6 +211,7 @@ function planComparison(
 		from,
 		to: Number.MAX_SAFE_INTEGER,
 		project,
+		projectExact,
 		background,
 	});
 	return { monthlyUSD, monthToDate: row?.cost ?? 0 };

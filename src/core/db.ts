@@ -176,6 +176,8 @@ export interface EventFilter {
 	to: number;
 	/** Case-insensitive substring match on the project path or encoded dir. */
 	project?: string;
+	/** Match `project` exactly against the project path instead (cctab ui's project picker). */
+	projectExact?: boolean;
 	sessionId?: string;
 	/** Include background-call cost from Claude Code's own totals (default true). */
 	background?: boolean;
@@ -313,7 +315,10 @@ function whereClause(f: EventFilter): {
 		f.from,
 		Math.min(f.to, Number.MAX_SAFE_INTEGER),
 	];
-	if (f.project) {
+	if (f.project && f.projectExact) {
+		where.push("project = ?");
+		params.push(f.project);
+	} else if (f.project) {
 		where.push(
 			"(project LIKE ? ESCAPE '\\' OR project_dir LIKE ? ESCAPE '\\')",
 		);
