@@ -86,7 +86,7 @@ function assistant({
 				kind === "tool_use"
 					? {
 							type: "tool_use",
-							id: "toolu_fake",
+							id: `toolu_${msgId}`,
 							name: tool.name,
 							input: tool.input,
 						}
