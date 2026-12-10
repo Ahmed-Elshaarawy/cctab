@@ -38,7 +38,7 @@ Just want a report? `npx cctab usage` works without installing.
 | `cctab doctor`                                        | What fills your context before you type, and what you never use     |
 | `cctab doctor --fix`                                  | Switch off unused plugins and skills (asks first; `--undo` reverts) |
 | `cctab ui`                                            | Costs, sessions, and doctor in your browser (local, read-only)      |
-| `cctab run`                                           | Parallel Claude Code sessions on git worktrees · _coming soon_      |
+| `cctab run "task" -n 3 --budget 6`                    | Unattended Claude Code runs, each in its own worktree, live cost    |
 
 Every command has `--help` with examples.
 
@@ -64,6 +64,22 @@ and the full conversation; and the doctor report. It shows the same numbers as t
 It runs only on this computer (127.0.0.1) and only shows data: its buttons copy commands such as
 `cctab sessions resume` or `cctab doctor --fix` for you to run. The link it prints holds a random
 key that changes every run, so other websites can't read your data through it. Stop it with Ctrl+C.
+
+### Let Claude work on a task while you do something else
+
+`cctab run "fix the flaky login test" --budget 2` starts Claude Code without you watching, in a
+new git worktree next to your repo (`<repo>.cctab/`) on a new branch, so your own checkout is
+never touched. `-n 3` starts three runs of the same task side by side to compare approaches.
+A live table shows each run's status, what it is doing, and its cost; at the end you get what each
+run changed and the command to continue it in Claude Code.
+
+Runs may edit files in their own worktree. Anything else that would need your approval is denied
+rather than left waiting. `--budget` is split across the runs and passed to Claude Code as its
+spending cap. Ctrl+C lets each run finish its current step; press it again to stop them at once.
+
+`cctab run --clean` removes finished worktrees and their branches, but only when nothing is
+running in them, nothing is uncommitted, and nothing on the branch is missing from your branch.
+It lists what it keeps and why, and never touches a worktree cctab didn't create.
 
 ### What does every session cost before you type?
 
@@ -137,6 +153,8 @@ Your conversation text is only read when you ask for it:
   by your first search, forgets transcripts Claude Code deletes, and `cctab sessions search --clear`
   removes it.
 - `cctab ui` serves the same data on 127.0.0.1 only, behind a per-run key, and changes nothing.
+- `cctab run` starts Claude Code itself (`claude -p`) and reads its progress and cost from it. It
+  keeps a list of its runs (task, folders, branches, cost) in cctab's config folder (`runs.json`).
 - `cctab doctor` reads only names and sizes from a transcript's start, plus names of the tools,
   skills, and agents you used. It reads your settings, and writes `settings.json` only with `--fix`
   after you confirm.

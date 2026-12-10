@@ -9,7 +9,7 @@ The hero feature is the **statusline**. Everything else (usage reports, and late
 is secondary. v0.1 must feel instant: one install command, value in under 30 seconds.
 
 Roadmap: v0.1 `usage` + `statusline` · v0.2 `sessions` · v0.3 `doctor` · v0.4 `ui` · v1.0 `run`.
-v0.1–v0.4 are built (unpublished). Keep `core/` reusable by later commands.
+v0.1–v1.0 are built (unpublished). Keep `core/` reusable by later commands.
 
 ## Commands
 
@@ -29,7 +29,7 @@ node dist/cli.js usage --claude-dir tests/fixtures/claude   # try against fixtur
 ```
 src/
   core/        ALL knowledge of Claude Code's log format lives here (one-place fix when it changes)
-  commands/    one file per CLI command (usage, statusline, config, prices, sessions-*, doctor*, stubs for later)
+  commands/    one file per CLI command (usage, statusline, config, prices, sessions-*, doctor*, ui, run*)
   statusline/  tiny fast entry: no commander, no zod; reads stdin + SQLite cache only
   ui/          `cctab ui`: server.ts (node:http) + client/ (plain TS page, built by tsup into dist/ui)
   utils/       formatting, colors, paths, dates
@@ -64,6 +64,14 @@ Key facts (details in `docs/log-format.md`):
   commands). Security: bind 127.0.0.1, Host header check, per-run token header on /api, strict CSP
   (no inline script or style attributes: set `el.style`). The client sets text only via text nodes,
   never innerHTML. Screenshots and GIFs use `scripts/demo-claude.mjs` data, never real logs.
+- Run (v1.0): `commands/run.ts` spawns `claude -p --output-format stream-json` (no shell; task is
+  one argv entry) with `--permission-mode acceptEdits --permission-prompts none`;
+  `core/stream.ts` reads live cost per message id. **Rule: nothing may break a worktree in the
+  middle of work.** `core/runs.ts`: new worktree + branch per run (`<repo>.cctab/<id>-<n>`,
+  `cctab/<id>-<n>`), never reused, `git worktree lock`ed while live; `--clean` removes only
+  cctab-recorded worktrees that aren't running, dirty, or ahead of the base, never `--force`,
+  branches only via `git branch -d`. Refuses a home folder kept in git. Tests use
+  `tests/fixtures/fake-claude.mjs` (`CCTAB_CLAUDE_BIN`) and `GIT_CEILING_DIRECTORIES`.
 
 Statusline flow (`src/statusline/`): `run.ts` reads stdin → `data.ts` gathers (today's cost is one
 SQL SUM on the read-only index; git branch read from `.git/HEAD`, never spawn git) → `themes.ts`
