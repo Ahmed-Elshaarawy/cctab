@@ -47,9 +47,14 @@ ev AS (
 	FROM events GROUP BY session_id
 ),
 pr AS (
-	SELECT session_id, COUNT(*) AS prompts, MIN(ts) AS first, MAX(ts) AS last, MAX(cwd) AS cwd,
-		MAX(git_branch) AS branch
-	FROM prompts WHERE is_sidechain = 0 GROUP BY session_id
+	-- The folder and branch of the first prompt: where the session started, which is where
+	-- Claude Code files it (and where \`claude --resume\` must run), even if it cd'ed later.
+	SELECT session_id, COUNT(*) AS prompts, MIN(ts) AS first, MAX(ts) AS last,
+		(SELECT p.cwd FROM prompts p WHERE p.session_id = q.session_id AND p.is_sidechain = 0
+			AND p.cwd IS NOT NULL ORDER BY p.ts LIMIT 1) AS cwd,
+		(SELECT p.git_branch FROM prompts p WHERE p.session_id = q.session_id AND p.is_sidechain = 0
+			AND p.git_branch IS NOT NULL ORDER BY p.ts DESC LIMIT 1) AS branch
+	FROM prompts q WHERE is_sidechain = 0 GROUP BY session_id
 ),
 fl AS (
 	SELECT session_id, SUM(is_subagent) AS subagents, MAX(project_dir) AS project_dir

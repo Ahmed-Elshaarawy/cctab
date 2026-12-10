@@ -87,6 +87,22 @@ describe("listSessions", () => {
 	});
 });
 
+describe("session folder", () => {
+	it("is where the session started, even if it moved later", async () => {
+		const dir = path.join(tmp(), "claude");
+		fs.cpSync(FIXTURE_CLAUDE_DIR, dir, { recursive: true });
+		fs.appendFileSync(
+			path.join(dir, "projects", "-home-dev-alpha", `${SID_A}.jsonl`),
+			`${JSON.stringify({ type: "user", uuid: "later", timestamp: "2026-12-01T00:30:00.000Z", sessionId: SID_A, cwd: "/home/dev/zeta", gitBranch: "feature", message: { content: "Now the other repo" } })}\n`,
+		);
+		const db = await indexed(dir);
+		const a = listSessions(db, { ids: [SID_A] })[0];
+		expect(a?.project).toBe("/home/dev/alpha");
+		expect(a?.branch).toBe("feature"); // the latest branch
+		expect(a?.prompts).toBe(3);
+	});
+});
+
 describe("resolveSession", () => {
 	it("accepts last, full ids, prefixes, and title pieces", async () => {
 		const db = await indexed();

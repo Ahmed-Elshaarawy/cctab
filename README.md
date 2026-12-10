@@ -30,12 +30,19 @@ Just want a report? `npx cctab usage` works without installing.
 | `cctab statusline uninstall`                          | Remove it and restore your previous statusline                      |
 | `cctab prices`                                        | Check pricing.json against Claude Code's own cost figures           |
 | `cctab config`                                        | Show the config file and its values                                 |
-| `cctab sessions`                                      | Search, browse, resume, and export past sessions · _coming soon_    |
+| `cctab sessions`                                      | Your recent sessions with title, project, prompts, and cost         |
+| `cctab sessions show last`                            | One session: when, where, cost per model, first prompt              |
+| `cctab sessions search flaky login`                   | Find sessions by what you or Claude said                            |
+| `cctab sessions resume <id>`                          | Reopen a session in Claude Code, in the folder it ran in            |
+| `cctab sessions export <id> -o session.md`            | Save a conversation as Markdown or JSON                             |
 | `cctab doctor`                                        | Find what bloats your context and CLAUDE.md · _coming soon_         |
 | `cctab ui`                                            | Local web dashboard · _coming soon_                                 |
 | `cctab run`                                           | Parallel Claude Code sessions on git worktrees · _coming soon_      |
 
 Every command has `--help` with examples.
+
+Wherever a command takes a `<session>`, you can give `last`, the full id, its first few
+characters (`1a2b`), or part of the title (`"login bug"`). If several sessions match, cctab lists them.
 
 ## Config
 
@@ -84,8 +91,16 @@ The `rateLimit` (5-hour) and `weekLimit` (7-day) segments appear whenever Claude
 ## Privacy
 
 cctab runs entirely on your machine. **No telemetry, no network calls, no uploads.**
-It reads token counts from `~/.claude/projects` and keeps a small index in your OS cache folder.
-It never stores or prints your prompts or code.
+It reads `~/.claude/projects` and keeps a small index in your OS cache folder. That index holds
+token counts, costs, and session metadata (times, folders, titles), never what you typed.
+
+Your conversation text is only read when you ask for it:
+
+- `cctab sessions show` and `export` read the transcript on demand and print or write it where you say.
+- `cctab sessions search` builds a separate search index (`search.sqlite` in the same cache folder)
+  of your prompts and Claude's replies, never thinking, tool calls, or tool output. It is created
+  by your first search, forgets transcripts Claude Code deletes, and `cctab sessions search --clear`
+  removes it.
 
 ## Contributing
 

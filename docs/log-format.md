@@ -42,10 +42,10 @@ Each line is one JSON object with a `type` field. Observed types, most frequent 
 | ----------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------- |
 | `attachment`                                                                  | no             | context attachments (hooks, files, reminders); the most common record |
 | `assistant`                                                                   | **yes**        | API responses, carries `message.usage`                                |
-| `user`                                                                        | later (v0.2)   | prompts + tool results                                                |
+| `user`                                                                        | **sessions**   | prompts, tool results, injected text: see §9                          |
 | `api-request`                                                                 | no             | request shape digests                                                 |
 | `last-prompt`, `mode`, `session-owner`, `atis-latch`, `permission-mode`       | no             | session state                                                         |
-| `ai-title`                                                                    | v0.2           | `aiTitle`: session title (useful for session list)                    |
+| `ai-title`                                                                    | **sessions**   | `aiTitle`: session title                                              |
 | `api-request-blob`, `api-request-shape`, `api-request-route`                  | no             |                                                                       |
 | `pr-link`                                                                     | maybe          | `prNumber`, `prUrl`, `prRepository`                                   |
 | `system`                                                                      | no             | hooks, compaction markers (`compactMetadata`)                         |
@@ -260,3 +260,31 @@ Implications:
 4. Some records carry both `sessionId` and `session_id`. Read `sessionId` first.
 5. The record schema changes often (many fields only exist on recent versions). Parse with loose
    schemas and pick only the fields in §3.
+
+## 9. `user` records: what the user typed vs. everything else
+
+Most `user` records are not typed by the user. Measured on 44k real records (structure only):
+~93% are tool results, the rest is a mix of prompts and text Claude Code injects. `core/transcript.ts`
+is the one place that tells them apart, in this order:
+
+| signal                                                                                                                                                                        | meaning                                | shown as           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------ |
+| `isMeta: true`                                                                                                                                                                | injected instruction (skills, caveats) | skipped            |
+| `isCompactSummary: true` (also `isVisibleInTranscriptOnly`)                                                                                                                   | summary written at compaction          | "compacted" marker |
+| `isVisibleInTranscriptOnly: true` (without the above)                                                                                                                         | UI-only note                           | skipped            |
+| any `tool_result` content block (also `toolUseResult` field)                                                                                                                  | tool output                            | skipped            |
+| text starting with `<system-reminder>`, `<task-notification>`, `<local-command-caveat>`, `<local-command-stdout>`/`-stderr`, `<bash-stdout>`/`-stderr`, `<user-memory-input>` | injected by Claude Code                | skipped            |
+| `[Request interrupted by user…]`                                                                                                                                              | the user pressed Esc                   | "interrupted"      |
+| `<bash-input>cmd</bash-input>`                                                                                                                                                | `!` shell command                      | command `! cmd`    |
+| `<command-name>/x</command-name>` (+ `<command-args>`)                                                                                                                        | slash command                          | command `/x args`  |
+| anything else (string, or `text` blocks; `image` blocks counted)                                                                                                              | **a prompt**                           | prompt             |
+
+`message.content` is either a string or an array of blocks. A prompt that merely starts with an
+unknown tag (`<div> is broken`) is still a prompt: only the tags above are treated as injected.
+Subagent files hold the subagent's own "prompts" (written by the parent agent), marked
+`isSidechain: true`; session prompt counts use the main file only.
+
+Assistant content blocks are `text`, `thinking` (often an empty string: the text is not stored),
+and `tool_use` (`name`, `input`). Lines are repeated per block (see §4); the reader dedups by
+`uuid`. Transcripts can be deleted by Claude Code (`cleanupPeriodDays`), while the usage index
+keeps their numbers, so session commands must handle a missing file.
