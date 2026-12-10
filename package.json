@@ -1,0 +1,59 @@
+{
+	"name": "cctab",
+	"version": "0.1.0",
+	"description": "Know exactly what Claude Code costs you — live in your statusline.",
+	"keywords": [
+		"claude",
+		"claude-code",
+		"statusline",
+		"usage",
+		"cost",
+		"tokens",
+		"cli"
+	],
+	"license": "MIT",
+	"type": "module",
+	"bin": {
+		"cctab": "dist/cli.js"
+	},
+	"files": [
+		"dist",
+		"pricing.json",
+		"README.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=22.13"
+	},
+	"packageManager": "pnpm@10.34.5",
+	"scripts": {
+		"build": "tsup",
+		"dev": "tsup --watch",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"lint": "biome check .",
+		"format": "biome check --write .",
+		"typecheck": "tsc --noEmit",
+		"check": "pnpm lint && pnpm typecheck && pnpm test",
+		"bench": "pnpm build && node scripts/bench-statusline.mjs",
+		"fixtures": "node tests/fixtures/generate.mjs",
+		"prepublishOnly": "pnpm check && pnpm build"
+	},
+	"pnpm": {
+		"onlyBuiltDependencies": [
+			"esbuild"
+		]
+	},
+	"dependencies": {
+		"commander": "^15.1.0",
+		"picocolors": "^1.1.1",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.10",
+		"@types/node": "^22.20.7",
+		"tsup": "^9.0.0",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

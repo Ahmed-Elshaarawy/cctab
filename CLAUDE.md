@@ -1,0 +1,63 @@
+# cctab
+
+Open-source CLI for Claude Code users: "Know exactly what Claude Code costs you — live in your statusline."
+Published to npm as `cctab` (the names `claudekit` and `ccmeter` were taken). Run with `npx cctab`.
+
+## Positioning
+
+The hero feature is the **statusline**. Everything else (usage reports, and later sessions, doctor, ui, run)
+is secondary. v0.1 must feel instant: one install command, value in under 30 seconds.
+
+Roadmap: v0.1 `usage` + `statusline` · v0.2 `sessions` · v0.3 `doctor` · v0.4 `ui` · v1.0 `run`.
+Build only v0.1 now, but keep `core/` reusable by later commands.
+
+## Commands
+
+```sh
+pnpm install
+pnpm check        # lint + typecheck + test (run before every commit)
+pnpm build        # tsup → dist/cli.js, dist/statusline.js
+pnpm test         # vitest (TZ=UTC, NO_COLOR=1 are pinned in vitest.config.ts)
+pnpm format       # biome autofix
+pnpm bench        # statusline speed benchmark
+pnpm fixtures     # regenerate tests/fixtures/claude from tests/fixtures/generate.mjs
+node dist/cli.js usage --claude-dir tests/fixtures/claude   # try against fixtures
+```
+
+## Architecture
+
+```
+src/
+  core/        ALL knowledge of Claude Code's log format lives here (one-place fix when it changes)
+  commands/    one file per CLI command (usage, statusline, config, stubs for later)
+  statusline/  tiny fast entry: no commander, no zod; reads stdin + SQLite cache only
+  utils/       formatting, colors, paths, dates
+  cli.ts       commander wiring
+pricing.json   model prices (USD / 1M tokens), contributor-editable
+docs/log-format.md   source of truth for the log format, read it before touching core/
+```
+
+Key facts (details in `docs/log-format.md`):
+
+- Logs: `<claudeDir>/projects/<encoded-dir>/<sessionId>.jsonl` plus `<sessionId>/subagents/agent-*.jsonl`.
+  Subagent files belong to the parent session and **must** be counted.
+- Only `type: "assistant"` records carry `message.usage`. Ignore unknown record types silently.
+- **Dedup** by `message.id + requestId`: Claude Code writes one line per content block with
+  repeated usage. A naive sum overstates cost by about 2.2×.
+- Never decode the encoded project dir name (it's lossy and truncated). Use the record's `cwd`.
+- Transcript-derived cost is a 1–5% lower bound (background calls aren't logged). For the
+  current session, the statusline uses `cost.total_cost_usd` from stdin.
+
+## Conventions
+
+- TypeScript strict, ESM only, Node >= 22.13 (`node:sqlite` unflagged). Biome defaults (tabs, double quotes).
+- zod schemas are **loose** (`z.looseObject`/passthrough): pick needed fields, never fail on extras.
+- Never load a whole JSONL into memory. Stream lines and track byte offsets for incremental indexing.
+- Unknown model ⇒ tokens shown, cost `null` ("unknown"). Never guess a price.
+- The statusline must never throw: on any error print a minimal fallback line and exit 0.
+  Speed target: our own code under 30 ms; the benchmark reports total wall time per OS
+  (Node startup alone is about 150 ms on Windows).
+- `node:sqlite` prints an ExperimentalWarning. Suppress it via `utils/sqlite.ts`; never import `node:sqlite` directly.
+- No telemetry, no network calls, never log user prompt content.
+- Small steps; each commit is a conventional commit with the `Co-Authored-By: Claude` trailer.
+- Fixtures are synthetic. Never copy real prompts, code, or paths into `tests/fixtures`.

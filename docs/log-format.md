@@ -30,7 +30,7 @@ rounded. Where something is uncertain, it is marked **UNCERTAIN**.
   Use the dir name only as a grouping key and fallback label.
 - **Session id** = file name (`<uuid>.jsonl`). In every main file checked, every record's `sessionId`
   matched the file name, and each file held exactly one session.
-- **Subagent files** carry the *parent's* `sessionId` and `isSidechain: true` (true for every file checked).
+- **Subagent files** carry the _parent's_ `sessionId` and `isSidechain: true` (true for every file checked).
   They are counted under the parent session.
 - No cross-file duplication was found (the same API response never appears in two files).
 
@@ -38,19 +38,19 @@ rounded. Where something is uncertain, it is marked **UNCERTAIN**.
 
 Each line is one JSON object with a `type` field. Observed types, most frequent first:
 
-| type | relevant? | notes |
-|---|---|---|
-| `attachment` | no | context attachments (hooks, files, reminders); the most common record |
-| `assistant` | **yes** | API responses, carries `message.usage` |
-| `user` | later (v0.2) | prompts + tool results |
-| `api-request` | no | request shape digests |
-| `last-prompt`, `mode`, `session-owner`, `atis-latch`, `permission-mode` | no | session state |
-| `ai-title` | v0.2 | `aiTitle`: session title (useful for session list) |
-| `api-request-blob`, `api-request-shape`, `api-request-route` | no | |
-| `pr-link` | maybe | `prNumber`, `prUrl`, `prRepository` |
-| `system` | no | hooks, compaction markers (`compactMetadata`) |
-| `queue-operation`, `file-history-*`, `tools-used`, `frame-link`, `artifact-*` | no | |
-| `cost-state` | **validation** | Claude Code's own running session cost, see §5 |
+| type                                                                          | relevant?      | notes                                                                 |
+| ----------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------- |
+| `attachment`                                                                  | no             | context attachments (hooks, files, reminders); the most common record |
+| `assistant`                                                                   | **yes**        | API responses, carries `message.usage`                                |
+| `user`                                                                        | later (v0.2)   | prompts + tool results                                                |
+| `api-request`                                                                 | no             | request shape digests                                                 |
+| `last-prompt`, `mode`, `session-owner`, `atis-latch`, `permission-mode`       | no             | session state                                                         |
+| `ai-title`                                                                    | v0.2           | `aiTitle`: session title (useful for session list)                    |
+| `api-request-blob`, `api-request-shape`, `api-request-route`                  | no             |                                                                       |
+| `pr-link`                                                                     | maybe          | `prNumber`, `prUrl`, `prRepository`                                   |
+| `system`                                                                      | no             | hooks, compaction markers (`compactMetadata`)                         |
+| `queue-operation`, `file-history-*`, `tools-used`, `frame-link`, `artifact-*` | no             |                                                                       |
+| `cost-state`                                                                  | **validation** | Claude Code's own running session cost, see §5                        |
 
 The type list is large and keeps growing with Claude Code releases (20+ types). **The parser must
 ignore unknown types** and treat only `assistant` (plus optionally `cost-state` and `ai-title`) as meaningful.
@@ -60,58 +60,65 @@ No malformed lines or empty lines were found, but the parser must still tolerate
 
 ```jsonc
 {
-  "type": "assistant",
-  "uuid": "…", "parentUuid": "…",
-  "sessionId": "<uuid>",             // also a duplicate snake_case "session_id" on newer versions
-  "timestamp": "2026-11-25T11:22:42.345Z",   // ISO-8601 UTC
-  "cwd": "/home/dev/my-app",          // real project path
-  "gitBranch": "main",
-  "version": "2.1.332",               // Claude Code version
-  "isSidechain": false,               // true inside subagent files
-  "agentId": "…",                     // present on subagent records
-  "requestId": "req_…",              // missing on a handful of records (synthetic errors)
-  "isApiErrorMessage": true,          // only on synthetic error records
-  "message": {
-    "id": "msg_…",
-    "model": "claude-opus-5-5",       // or "<synthetic>" for locally generated error messages
-    "content": [ /* exactly ONE block per line: thinking | text | tool_use */ ],
-    "stop_reason": "tool_use",
-    "usage": {
-      "input_tokens": 2,
-      "output_tokens": 564,
-      "cache_creation_input_tokens": 39409,     // = 5m + 1h below
-      "cache_read_input_tokens": 33550,
-      "cache_creation": {
-        "ephemeral_5m_input_tokens": 0,
-        "ephemeral_1h_input_tokens": 39409      // Claude Code now mostly writes 1h cache
-      },
-      "output_tokens_details": { "thinking_tokens": 67 },   // already included in output_tokens
-      "server_tool_use": { "web_search_requests": 0, "web_fetch_requests": 0 },
-      "service_tier": "standard",
-      "speed": "standard",                      // "fast" = fast mode, priced at a premium
-      "iterations": [ { /* same numbers */ } ], // always length 1 (or 0) in observed data
-      "inference_geo": "global",
-      "fallback_credit": null
-    }
-  }
+	"type": "assistant",
+	"uuid": "…",
+	"parentUuid": "…",
+	"sessionId": "<uuid>", // also a duplicate snake_case "session_id" on newer versions
+	"timestamp": "2026-11-25T11:22:42.345Z", // ISO-8601 UTC
+	"cwd": "/home/dev/my-app", // real project path
+	"gitBranch": "main",
+	"version": "2.1.332", // Claude Code version
+	"isSidechain": false, // true inside subagent files
+	"agentId": "…", // present on subagent records
+	"requestId": "req_…", // missing on a handful of records (synthetic errors)
+	"isApiErrorMessage": true, // only on synthetic error records
+	"message": {
+		"id": "msg_…",
+		"model": "claude-opus-5-5", // or "<synthetic>" for locally generated error messages
+		"content": [
+			/* exactly ONE block per line: thinking | text | tool_use */
+		],
+		"stop_reason": "tool_use",
+		"usage": {
+			"input_tokens": 2,
+			"output_tokens": 564,
+			"cache_creation_input_tokens": 39409, // = 5m + 1h below
+			"cache_read_input_tokens": 33550,
+			"cache_creation": {
+				"ephemeral_5m_input_tokens": 0,
+				"ephemeral_1h_input_tokens": 39409 // Claude Code now mostly writes 1h cache
+			},
+			"output_tokens_details": { "thinking_tokens": 67 }, // already included in output_tokens
+			"server_tool_use": { "web_search_requests": 0, "web_fetch_requests": 0 },
+			"service_tier": "standard",
+			"speed": "standard", // "fast" = fast mode, priced at a premium
+			"iterations": [
+				{
+					/* same numbers */
+				}
+			], // always length 1 (or 0) in observed data
+			"inference_geo": "global",
+			"fallback_credit": null
+		}
+	}
 }
 ```
 
 Field mapping for v0.1:
 
-| need | field |
-|---|---|
-| input tokens | `message.usage.input_tokens` |
-| output tokens | `message.usage.output_tokens` (includes thinking) |
-| cache write | `message.usage.cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`; fallback to `cache_creation_input_tokens` priced as 5m when the breakdown is absent (older logs) |
-| cache read | `message.usage.cache_read_input_tokens` |
-| web search | `message.usage.server_tool_use.web_search_requests` |
-| fast mode | `message.usage.speed === "fast"` |
-| model | `message.model` (skip `<synthetic>`: all-zero usage) |
-| timestamp | `timestamp` (UTC ISO) |
-| session | `sessionId` (fallback: file name) |
-| project | `cwd` (fallback: encoded dir name) |
-| branch | `gitBranch` |
+| need          | field                                                                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| input tokens  | `message.usage.input_tokens`                                                                                                                                                             |
+| output tokens | `message.usage.output_tokens` (includes thinking)                                                                                                                                        |
+| cache write   | `message.usage.cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`; fallback to `cache_creation_input_tokens` priced as 5m when the breakdown is absent (older logs) |
+| cache read    | `message.usage.cache_read_input_tokens`                                                                                                                                                  |
+| web search    | `message.usage.server_tool_use.web_search_requests`                                                                                                                                      |
+| fast mode     | `message.usage.speed === "fast"`                                                                                                                                                         |
+| model         | `message.model` (skip `<synthetic>`: all-zero usage)                                                                                                                                     |
+| timestamp     | `timestamp` (UTC ISO)                                                                                                                                                                    |
+| session       | `sessionId` (fallback: file name)                                                                                                                                                        |
+| project       | `cwd` (fallback: encoded dir name)                                                                                                                                                       |
+| branch        | `gitBranch`                                                                                                                                                                              |
 
 ## 4. Deduplication: required, and big
 
@@ -159,20 +166,20 @@ With the pricing in `pricing.json` and dedup applied, across every session that 
 
 **Consequence:** transcript-derived cost is a slight **lower bound**. Document it in the README.
 In the statusline, prefer the `cost.total_cost_usd` that Claude Code passes on stdin for the
-*current session* (it includes background calls).
+_current session_ (it includes background calls).
 
 ## 6. Pricing rules (verified against cost-state)
 
 USD per 1M tokens. 5m cache write = 1.25 × input, 1h cache write = 2 × input. Cache read is
 **model-specific** (not always 0.1×).
 
-| model | input | output | write 5m | write 1h | read |
-|---|---:|---:|---:|---:|---:|
-| claude-fable-5-2 | 8 | 40 | 10 | 16 | 0.20 |
-| claude-opus-5-5 | 4 | 20 | 5 | 8 | 0.20 |
-| claude-sonnet-5-5 | 2 | 10 | 2.5 | 4 | 0.10 |
-| claude-haiku-5-5 (≤100K input) | 0.10 | 0.50 | 0.125 | 0.20 | 0.01 |
-| claude-haiku-5-5 (>100K input) | 0.50 | 2.50 | 0.625 | 1.00 | 0.05 |
+| model                          | input | output | write 5m | write 1h | read |
+| ------------------------------ | ----: | -----: | -------: | -------: | ---: |
+| claude-fable-5-2               |     8 |     40 |       10 |       16 | 0.20 |
+| claude-opus-5-5                |     4 |     20 |        5 |        8 | 0.20 |
+| claude-sonnet-5-5              |     2 |     10 |      2.5 |        4 | 0.10 |
+| claude-haiku-5-5 (≤100K input) |  0.10 |   0.50 |    0.125 |     0.20 | 0.01 |
+| claude-haiku-5-5 (>100K input) |  0.50 |   2.50 |    0.625 |     1.00 | 0.05 |
 
 - Web search: $10 per 1,000 requests (verified).
 - Fast mode (`usage.speed: "fast"`): Opus 5.5 is 2× ($8/$40), Fable 5.2 is 2× ($16/$80).
@@ -188,7 +195,14 @@ USD per 1M tokens. 5m cache write = 1.25 × input, 1h cache write = 2 × input. 
 Configured in `settings.json` (user `~/.claude/settings.json`, or project settings):
 
 ```json
-{ "statusLine": { "type": "command", "command": "<shell command>", "padding": 0, "refreshInterval": 5 } }
+{
+	"statusLine": {
+		"type": "command",
+		"command": "<shell command>",
+		"padding": 0,
+		"refreshInterval": 5
+	}
+}
 ```
 
 - `padding` (optional, default 0), `refreshInterval` (optional, seconds, min 1).
@@ -222,6 +236,7 @@ stdin JSON (fields relevant to us; many are optional or nullable):
 ```
 
 Implications:
+
 - **Session cost and context %** are provided directly on stdin, so there's nothing to compute.
   Our value-add is **today's total across all sessions/projects**, plus burn rate and rate limits.
 - **Git branch is not on stdin** (except `worktree.branch`). Read `.git/HEAD` directly
