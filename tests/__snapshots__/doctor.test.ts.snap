@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`cctab doctor > groups startup context by source next to its use 1`] = `
+"Startup context of your latest session (alpha, 2026-11-30 23:49)
+
+Every session starts with 30.0k tokens before your first prompt:
+     225  plugins, MCP servers, skills, agents, hooks, CLAUDE.md (below, ≈)
+   29.8k  Claude Code itself (system prompt and built-in tool definitions)
+
+Source        Kind    ≈Tokens  Loads                                     Used (30 d)
+────────────────────────────────────────────────────────────────────────────────────
+alpha-plugin  plugin      110  3 skills · 1 tool · 1 agent · 1 hook ou…            1
+5 more        mixed       115  under 50 tokens each                                —
+
+Nothing worth trimming: every source above 300 tokens was used in the last 30 days.
+
+Usage counts skill uses, tool calls, and subagent launches in 2 sessions. Tokens are estimated from text length; the total is exact."
+`;
