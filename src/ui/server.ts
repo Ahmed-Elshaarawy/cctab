@@ -113,6 +113,7 @@ export function apiRoutes(
 				since: opt(q, "since"),
 				until: opt(q, "until"),
 				limit: opt(q, "limit"),
+				rawMarks: true,
 			});
 		},
 		"/api/doctor": (q) => runDoctor({ ...base, days: opt(q, "days") }),

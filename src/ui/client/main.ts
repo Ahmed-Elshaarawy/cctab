@@ -3,6 +3,7 @@ import { ApiError } from "./api.js";
 import { hideTip } from "./charts.js";
 import { costsView } from "./costs.js";
 import { fill, h } from "./dom.js";
+import { sessionsView, sessionView } from "./sessions.js";
 
 type View = (root: HTMLElement, arg: string) => Promise<void>;
 
@@ -11,8 +12,7 @@ const TABS: { id: string; label: string; view: View }[] = [
 	{
 		id: "sessions",
 		label: "Sessions",
-		view: async (root) =>
-			fill(root, h("p", { class: "muted" }, "Coming next.")),
+		view: sessionsView,
 	},
 	{
 		id: "doctor",
@@ -33,8 +33,11 @@ let current = 0;
 async function route(): Promise<void> {
 	hideTip();
 	const [id = "costs", ...rest] = location.hash.slice(1).split("/");
-	const tab = TABS.find((t) => t.id === id) ?? TABS[0];
+	// #session/<id> is a page inside the Sessions tab.
+	const tab =
+		id === "session" ? TABS[1] : (TABS.find((t) => t.id === id) ?? TABS[0]);
 	if (!tab) return;
+	const view: View = id === "session" ? sessionView : tab.view;
 	fill(
 		nav,
 		...TABS.map((t) =>
@@ -49,7 +52,8 @@ async function route(): Promise<void> {
 	const root = h("div", { class: "view" });
 	fill(main, root);
 	try {
-		await tab.view(root, decodeURIComponent(rest.join("/")));
+		await view(root, decodeURIComponent(rest.join("/")));
+		if (run === current) scrollTo(0, 0);
 	} catch (err) {
 		if (run !== current) return;
 		fill(

@@ -341,3 +341,166 @@ th {
 		background: CanvasText;
 	}
 }
+
+h1 {
+	font-size: 20px;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.card h2 {
+	font-size: 15px;
+	margin: 0 0 8px;
+}
+.back {
+	color: var(--text-2);
+	text-decoration: none;
+}
+.back:hover {
+	color: var(--text);
+}
+input[type="search"] {
+	min-width: 240px;
+}
+.search-form {
+	display: flex;
+	gap: 6px;
+}
+.empty {
+	padding: 24px 0;
+	text-align: center;
+}
+.link {
+	text-decoration: none;
+	font-weight: 500;
+}
+.link:hover {
+	text-decoration: underline;
+}
+
+.hits {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.hits > p {
+	margin: 0;
+}
+.hit-card {
+	border-bottom: 1px solid var(--grid);
+	padding-bottom: 12px;
+}
+.hit-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	align-items: baseline;
+	margin-bottom: 6px;
+}
+.hit-head .link {
+	font-weight: 600;
+	text-decoration: none;
+}
+.snippet {
+	display: flex;
+	gap: 10px;
+	padding: 2px 0;
+}
+.who {
+	color: var(--text-2);
+	min-width: 52px;
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+}
+mark {
+	background: var(--track);
+	color: inherit;
+	border-radius: 3px;
+	padding: 0 2px;
+}
+
+.facts {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 6px 16px;
+	margin: 0;
+}
+.facts dt {
+	color: var(--text-2);
+}
+.facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.commands {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 12px;
+}
+.copy {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 4px 8px;
+	align-items: center;
+}
+.copy > .muted {
+	grid-column: 1 / -1;
+	font-size: 12px;
+}
+.copy code {
+	font:
+		12px / 1.4 ui-monospace,
+		"Cascadia Code",
+		Consolas,
+		monospace;
+	background: var(--wash);
+	padding: 6px 8px;
+	border-radius: 6px;
+	overflow-x: auto;
+	white-space: nowrap;
+}
+
+.conversation {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.msg {
+	padding: 10px 12px;
+	border-radius: 8px;
+}
+.msg.you {
+	background: var(--wash);
+}
+.msg .who {
+	font-size: 12px;
+	margin-bottom: 2px;
+}
+.msg .text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.tools {
+	color: var(--text-2);
+	font-size: 13px;
+	padding: 0 12px;
+}
+.tools summary {
+	cursor: pointer;
+}
+.tool {
+	padding: 2px 0 2px 16px;
+	overflow-wrap: anywhere;
+}
+.tool strong {
+	color: var(--text);
+	font-weight: 500;
+}
+.event {
+	text-align: center;
+	font-size: 12px;
+}
+.more {
+	align-self: center;
+}

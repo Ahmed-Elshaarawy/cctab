@@ -135,6 +135,10 @@ describe("cctab ui server: API is the CLI's JSON", () => {
 		expect(JSON.stringify(conv)).toContain("flaky login test");
 		const hits = await api("/api/search?q=login");
 		expect(JSON.stringify(hits)).toContain("11111111");
+		// The page gets unambiguous match markers, not the CLI's "**".
+		const text = hits.sessions[0].snippets[0].text as string;
+		expect(text.toLowerCase()).toContain("\u0001login\u0002");
+		expect(text).not.toContain("**");
 	});
 
 	it("doctor", async () => {

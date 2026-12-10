@@ -31,6 +31,8 @@ export interface SearchOptions extends IndexArgs {
 	limit?: string;
 	json?: boolean;
 	clear?: boolean;
+	/** JSON only, for cctab ui: keep the \u0001 … \u0002 match markers instead of "**". */
+	rawMarks?: boolean;
 }
 
 const PER_SESSION = 3;
@@ -190,9 +192,11 @@ export async function runSessionsSearch(
 								role: h.role,
 								subagent: h.sidechain,
 								time: new Date(h.ts).toISOString(),
-								text: h.snippet
-									.replaceAll(MARK_START, "**")
-									.replaceAll(MARK_END, "**"),
+								text: opts.rawMarks
+									? h.snippet
+									: h.snippet
+											.replaceAll(MARK_START, "**")
+											.replaceAll(MARK_END, "**"),
 							})),
 						})),
 					},
