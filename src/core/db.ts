@@ -8,7 +8,7 @@ import { reconcileSessions } from "./reconcile.js";
 import type { UsageEvent } from "./types.js";
 
 /** Bump when the schema OR parsing rules change: the cache is then rebuilt from the logs. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** The index for a Claude Code folder (default: $CLAUDE_CONFIG_DIR or ~/.claude). */
 export const defaultDbPath = (claudeDir: string = resolveClaudeDir()): string =>
@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS sessions (
 	session_id TEXT PRIMARY KEY,
 	title TEXT
 );
+-- Prompts the user typed: when and where, never the text (that's only in the opt-in search index).
+CREATE TABLE IF NOT EXISTS prompts (
+	uuid TEXT PRIMARY KEY,
+	file_id INTEGER NOT NULL,
+	session_id TEXT NOT NULL,
+	ts INTEGER NOT NULL,
+	cwd TEXT,
+	git_branch TEXT,
+	is_sidechain INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS prompts_session ON prompts (session_id, is_sidechain, ts);
 -- Claude Code's own totals (cost-state records): one row per session, process start, and model.
 CREATE TABLE IF NOT EXISTS reported (
 	session_id TEXT NOT NULL,
@@ -85,7 +96,7 @@ export function openDb(dbPath = defaultDbPath()): Database {
 	const version = readVersion(db);
 	if (version !== null && version !== SCHEMA_VERSION) {
 		db.exec(
-			"DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS reported;",
+			"DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS reported; DROP TABLE IF EXISTS prompts;",
 		);
 	}
 	db.exec(SCHEMA);

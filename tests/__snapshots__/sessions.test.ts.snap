@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`cctab sessions > lists recent sessions 1`] = `
+"Session                Project  Last active       Prompts    Cost  ID
+───────────────────────────────────────────────────────────────────────────
+(untitled)             beta     2026-12-05 10:06        1  $0.09*  22222222
+Fixture session alpha  alpha    2026-12-01 00:13        2   $0.24  11111111
+Details: cctab sessions show <id> · Resume: cctab sessions resume <id>"
+`;

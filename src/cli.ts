@@ -3,6 +3,7 @@ import pkg from "../package.json" with { type: "json" };
 import { registerConfig } from "./commands/config.js";
 import { registerIndex } from "./commands/index-cmd.js";
 import { registerPrices } from "./commands/prices.js";
+import { registerSessions } from "./commands/sessions.js";
 import { UserError } from "./commands/shared.js";
 import { registerStatusline } from "./commands/statusline.js";
 import { registerStubs } from "./commands/stubs.js";
@@ -31,6 +32,7 @@ Get started:
 
 registerStatusline(program);
 registerUsage(program);
+registerSessions(program);
 registerConfig(program);
 registerPrices(program);
 registerIndex(program);

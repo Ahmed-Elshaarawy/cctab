@@ -27,6 +27,13 @@ export function dayKey(ts: number | Date): string {
 }
 
 /** The last `days` calendar days including today (days=1 → today). */
+/** Local "YYYY-MM-DD HH:MM". */
+export function localDateTime(ts: number): string {
+	const d = new Date(ts);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${dayKey(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function lastDays(days: number, now = new Date()): TimeRange {
 	const today = startOfDay(now);
 	return {

@@ -1,15 +1,23 @@
-import fs from "node:fs";
+import { readLines } from "./lines.js";
 import {
 	AiTitleSchema,
 	AssistantRecordSchema,
 	CostStateSchema,
 } from "./schema.js";
-import type { LogFile, ReportedUsage, UsageEvent } from "./types.js";
+import { userEntries } from "./transcript.js";
+import type {
+	LogFile,
+	PromptRecord,
+	ReportedUsage,
+	UsageEvent,
+} from "./types.js";
 
 export type ParsedLine =
 	| { kind: "usage"; event: UsageEvent }
 	| { kind: "title"; sessionId: string; title: string }
 	| { kind: "cost-state"; reported: ReportedUsage[] }
+	/** Something the user typed (not tool output or injected text): counted per session. */
+	| { kind: "prompt"; prompt: PromptRecord }
 	/** A valid record we don't need (most lines). Not an error. */
 	| { kind: "ignored" }
 	/** Malformed JSON, or a usage-bearing record whose shape we couldn't read. Counted for --verbose. */
@@ -27,7 +35,10 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 	const maybeUsage = line.includes('"usage"');
 	const maybeCost = !maybeUsage && line.includes('"cost-state"');
 	const maybeTitle = !maybeUsage && !maybeCost && line.includes('"ai-title"');
-	if (!maybeUsage && !maybeCost && !maybeTitle) {
+	// Tool results are user records too, and most of a transcript's bytes: skip them unparsed.
+	const maybePrompt =
+		line.includes('"type":"user"') && !line.includes('"toolUseResult"');
+	if (!maybeUsage && !maybeCost && !maybeTitle && !maybePrompt) {
 		// Still detect garbage so --verbose can report it.
 		return looksLikeJsonObject(line)
 			? IGNORED
@@ -43,6 +54,24 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 	if (typeof raw !== "object" || raw === null)
 		return { kind: "invalid", reason: "not a JSON object" };
 	const type = (raw as { type?: unknown }).type;
+
+	if (type === "user") {
+		const [entry] = userEntries(raw as Record<string, unknown>);
+		if (entry?.kind !== "prompt") return IGNORED;
+		const r = raw as Record<string, unknown>;
+		const s = (v: unknown) => (typeof v === "string" && v ? v : null);
+		return {
+			kind: "prompt",
+			prompt: {
+				uuid: entry.uuid,
+				sessionId: s(r.sessionId) ?? s(r.session_id) ?? file.sessionId,
+				timestamp: entry.ts,
+				cwd: s(r.cwd),
+				gitBranch: s(r.gitBranch),
+				isSidechain: entry.sidechain || file.isSubagent,
+			},
+		};
+	}
 
 	if (type === "assistant") {
 		const r = AssistantRecordSchema.safeParse(raw);
@@ -137,45 +166,7 @@ function looksLikeJsonObject(line: string): boolean {
 	return s.startsWith("{") && s.endsWith("}");
 }
 
-export interface LineChunk {
-	line: string;
-	/** Byte offset just past this line's newline: resume from here next time. */
-	end: number;
-}
-
-/**
- * Streams complete lines from `start` (a byte offset). A trailing partial line (a file
- * still being written) is NOT yielded, so the caller's saved offset never splits a record.
- * Memory use is bounded by the chunk size plus the longest line.
- */
-export async function* readLines(
-	filePath: string,
-	start = 0,
-): AsyncGenerator<LineChunk> {
-	const stream = fs.createReadStream(filePath, {
-		start,
-		highWaterMark: 1 << 20,
-	});
-	let carry: Buffer | null = null;
-	let offset = start; // byte offset of carry[0] / chunk[0]
-	for await (const chunk of stream as AsyncIterable<Buffer>) {
-		const buf: Buffer = carry ? Buffer.concat([carry, chunk]) : chunk;
-		let lineStart = 0;
-		let nl = buf.indexOf(10, lineStart);
-		while (nl !== -1) {
-			let lineEnd = nl;
-			if (lineEnd > lineStart && buf[lineEnd - 1] === 13) lineEnd--; // CRLF
-			yield {
-				line: buf.toString("utf8", lineStart, lineEnd),
-				end: offset + nl + 1,
-			};
-			lineStart = nl + 1;
-			nl = buf.indexOf(10, lineStart);
-		}
-		carry = lineStart < buf.length ? buf.subarray(lineStart) : null;
-		offset += lineStart;
-	}
-}
+export { type LineChunk, readLines } from "./lines.js";
 
 export interface ParseStats {
 	lines: number;

@@ -38,6 +38,16 @@ export interface ReportedUsage {
 	webSearchRequests: number;
 }
 
+/** A prompt the user typed (see core/transcript.ts for what counts). Text is never stored here. */
+export interface PromptRecord {
+	uuid: string;
+	sessionId: string;
+	timestamp: number;
+	cwd: string | null;
+	gitBranch: string | null;
+	isSidechain: boolean;
+}
+
 /** A session log file found on disk. */
 export interface LogFile {
 	path: string;

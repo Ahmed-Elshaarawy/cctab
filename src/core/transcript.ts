@@ -1,7 +1,7 @@
 // Reads the conversation in a transcript: what the user typed and what Claude wrote.
 // All knowledge of user/assistant message shapes lives here (see docs/log-format.md §4).
 // No zod: records are read defensively, so an unknown shape is skipped, never fatal.
-import { readLines } from "./parser.js";
+import { readLines } from "./lines.js";
 
 export type TranscriptEntry =
 	/** Something the user typed. */
@@ -133,7 +133,7 @@ const firstLine = (s: string, max = 120): string => {
 };
 
 /** A one-line description of a tool call, from the most telling input field. */
-export function toolSummary(name: string, input: unknown): string {
+export function toolSummary(input: unknown): string {
 	if (!isObj(input)) return "";
 	for (const key of [
 		"command",
@@ -197,7 +197,7 @@ export function assistantEntries(r: Rec): TranscriptEntry[] {
 				uuid: id,
 				ts,
 				name,
-				summary: toolSummary(name, b.input),
+				summary: toolSummary(b.input),
 				sidechain,
 			});
 		}

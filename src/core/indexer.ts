@@ -49,6 +49,10 @@ export async function updateIndex(
 			offset = excluded.offset, invalid_lines = excluded.invalid_lines
 		RETURNING id`);
 	const deleteFileEvents = db.prepare("DELETE FROM events WHERE file_id = ?");
+	const deleteFilePrompts = db.prepare("DELETE FROM prompts WHERE file_id = ?");
+	const insertPrompt = db.prepare(
+		"INSERT OR IGNORE INTO prompts (uuid, file_id, session_id, ts, cwd, git_branch, is_sidechain) VALUES (?, ?, ?, ?, ?, ?, ?)",
+	);
 	const insertEvent = db.prepare(`
 		INSERT OR IGNORE INTO events (key, file_id, session_id, ts, model, project, project_dir, git_branch,
 			is_sidechain, input, output, cw5m, cw1h, cr, web, fast, cost)
@@ -104,7 +108,10 @@ export async function updateIndex(
 				start,
 				invalid,
 			) as { id: number };
-			if (rewritten) deleteFileEvents.run(id);
+			if (rewritten) {
+				deleteFileEvents.run(id);
+				deleteFilePrompts.run(id);
+			}
 
 			for await (const { line, end } of readLines(file.path, start)) {
 				start = end;
@@ -132,6 +139,17 @@ export async function updateIndex(
 						eventCost(e),
 					);
 					newEvents += Number(r.changes);
+				} else if (p.kind === "prompt") {
+					const q = p.prompt;
+					insertPrompt.run(
+						q.uuid,
+						id,
+						q.sessionId,
+						q.timestamp,
+						q.cwd,
+						q.gitBranch,
+						q.isSidechain ? 1 : 0,
+					);
 				} else if (p.kind === "title") {
 					setTitle.run(p.sessionId, p.title);
 				} else if (p.kind === "cost-state") {

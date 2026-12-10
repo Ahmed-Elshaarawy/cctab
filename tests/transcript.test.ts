@@ -115,15 +115,13 @@ describe("userEntries", () => {
 
 describe("helpers", () => {
 	it("summarizes tool input by its most telling field, on one line", () => {
-		expect(
-			toolSummary("Bash", { command: "npm test\nnpm run lint", timeout: 5 }),
-		).toBe("npm test");
-		expect(toolSummary("Edit", { old_string: "a", file_path: "/x.ts" })).toBe(
-			"/x.ts",
+		expect(toolSummary({ command: "npm test\nnpm run lint", timeout: 5 })).toBe(
+			"npm test",
 		);
-		expect(toolSummary("X", { foo: 1, bar: "fallback" })).toBe("fallback");
-		expect(toolSummary("X", null)).toBe("");
-		expect(toolSummary("Bash", { command: "y".repeat(300) })).toHaveLength(120);
+		expect(toolSummary({ old_string: "a", file_path: "/x.ts" })).toBe("/x.ts");
+		expect(toolSummary({ foo: 1, bar: "fallback" })).toBe("fallback");
+		expect(toolSummary(null)).toBe("");
+		expect(toolSummary({ command: "y".repeat(300) })).toHaveLength(120);
 	});
 
 	it("skips tool-result lines without parsing them", () => {
