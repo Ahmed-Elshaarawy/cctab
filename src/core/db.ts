@@ -8,7 +8,7 @@ import { reconcileSessions } from "./reconcile.js";
 import type { UsageEvent } from "./types.js";
 
 /** Bump when the schema OR parsing rules change: the cache is then rebuilt from the logs. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** The index for a Claude Code folder (default: $CLAUDE_CONFIG_DIR or ~/.claude). */
 export const defaultDbPath = (claudeDir: string = resolveClaudeDir()): string =>
@@ -60,13 +60,15 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 -- Prompts the user typed: when and where, never the text (that's only in the opt-in search index).
 CREATE TABLE IF NOT EXISTS prompts (
-	uuid TEXT PRIMARY KEY,
+	uuid TEXT NOT NULL,
 	file_id INTEGER NOT NULL,
 	session_id TEXT NOT NULL,
 	ts INTEGER NOT NULL,
 	cwd TEXT,
 	git_branch TEXT,
-	is_sidechain INTEGER NOT NULL
+	is_sidechain INTEGER NOT NULL,
+	-- Per session: a forked or resumed session may repeat another session's record uuids.
+	PRIMARY KEY (session_id, uuid)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS prompts_session ON prompts (session_id, is_sidechain, ts);
 -- Claude Code's own totals (cost-state records): one row per session, process start, and model.

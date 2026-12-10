@@ -105,8 +105,11 @@ export async function runSessionsExport(
 	const parts: Part[] = [];
 	const read = async (file: string, agent: string | null) => {
 		const entries: TranscriptEntry[] = [];
-		for await (const e of readTranscript(file))
+		for await (const e of readTranscript(file)) {
+			// Older transcripts keep subagent records inline: they belong with --subagents, not to you.
+			if (agent === null && e.sidechain) continue;
 			if (keep(e, opts)) entries.push(e);
+		}
 		parts.push({ agent, entries });
 	};
 	await read(main.path, null);

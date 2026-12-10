@@ -4,12 +4,13 @@
 // Thinking, tool calls, and tool output are never indexed.
 import fs from "node:fs";
 import path from "node:path";
+import { stripControl as plainText } from "../utils/format.js";
 import { type Database, loadSqlite } from "../utils/sqlite.js";
 import { cacheDir, indexFileName } from "./paths.js";
 import { readTranscriptLines } from "./transcript.js";
 import type { LogFile } from "./types.js";
 
-const SEARCH_VERSION = 1;
+const SEARCH_VERSION = 2;
 
 export const searchDbPath = (claudeDir: string): string =>
 	path.join(cacheDir(), indexFileName(claudeDir).replace(/^index/, "search"));
@@ -25,13 +26,14 @@ CREATE TABLE IF NOT EXISTS files (
 );
 CREATE TABLE IF NOT EXISTS messages (
 	id INTEGER PRIMARY KEY,
-	uuid TEXT NOT NULL UNIQUE,
+	uuid TEXT NOT NULL,
 	file_id INTEGER NOT NULL,
 	session_id TEXT NOT NULL,
 	ts INTEGER NOT NULL,
 	role TEXT NOT NULL,
 	sidechain INTEGER NOT NULL,
-	text TEXT NOT NULL
+	text TEXT NOT NULL,
+	UNIQUE (session_id, uuid)
 );
 CREATE INDEX IF NOT EXISTS messages_file ON messages (file_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
@@ -44,7 +46,7 @@ export function openSearchDb(dbPath: string): Database {
 	const { DatabaseSync } = loadSqlite();
 	const db = new DatabaseSync(dbPath);
 	db.exec(
-		"PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;",
+		"PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;",
 	);
 	let version: string | undefined;
 	try {
@@ -102,6 +104,7 @@ export async function updateSearchIndex(
 	};
 
 	const result: SearchUpdate = { filesRead: 0, added: 0, removedFiles: 0 };
+	let removedText = false;
 	// Transcripts Claude Code deleted: their text goes too.
 	const onDisk = new Set(files.map((f) => f.path));
 	const known = db.prepare("SELECT id, path FROM files").all() as {
@@ -121,6 +124,7 @@ export async function updateSearchIndex(
 			throw err;
 		}
 		result.removedFiles = gone.length;
+		removedText = true;
 	}
 
 	let done = 0;
@@ -140,14 +144,18 @@ export async function updateSearchIndex(
 		const start = row && !rewritten ? row.offset : 0;
 		db.exec("BEGIN IMMEDIATE");
 		try {
-			if (rewritten && row) removeFile(row.id, false);
+			if (rewritten && row) {
+				removeFile(row.id, false);
+				removedText = true;
+			}
 			const id = (upsertFile.get(f.path, -1, -1, start) as { id: number }).id;
 			let end = start;
 			for await (const chunk of readTranscriptLines(f.path, start)) {
 				end = chunk.end;
 				for (const e of chunk.entries) {
 					if (e.kind !== "prompt" && e.kind !== "text") continue;
-					if (!e.text.trim()) continue;
+					const text = plainText(e.text);
+					if (!text.trim()) continue;
 					const r = insert.run(
 						e.uuid,
 						id,
@@ -155,10 +163,10 @@ export async function updateSearchIndex(
 						e.ts,
 						e.kind === "prompt" ? "you" : "claude",
 						e.sidechain || f.isSubagent ? 1 : 0,
-						e.text,
+						text,
 					);
 					if (r.changes > 0) {
-						insertFts.run(r.lastInsertRowid, e.text);
+						insertFts.run(r.lastInsertRowid, text);
 						result.added++;
 					}
 				}
@@ -179,6 +187,10 @@ export async function updateSearchIndex(
 		}
 	}
 	onProgress?.(files.length, files.length);
+	// FTS5 keeps deleted documents' tokens in its segments until a merge: merge now, so text
+	// from deleted transcripts really leaves the file (secure_delete clears the freed pages).
+	if (removedText)
+		db.exec("INSERT INTO messages_fts (messages_fts) VALUES ('optimize')");
 	return result;
 }
 
@@ -217,7 +229,13 @@ export const MARK_END = "\u0002";
 export function searchMessages(
 	db: Database,
 	query: string,
-	opts: { from?: number; to?: number; limit?: number } = {},
+	opts: {
+		from?: number;
+		to?: number;
+		limit?: number;
+		/** Only these sessions (applied before the limit). */
+		sessionIds?: string[];
+	} = {},
 ): SearchHit[] {
 	const fts = toFtsQuery(query);
 	if (!fts) return [];
@@ -228,12 +246,14 @@ export function searchMessages(
 				bm25(messages_fts) AS rank
 			FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid
 			WHERE messages_fts MATCH ? AND m.ts >= ? AND m.ts < ?
+				${opts.sessionIds ? "AND m.session_id IN (SELECT value FROM json_each(?))" : ""}
 			ORDER BY rank LIMIT ?`,
 		)
 		.all(
 			fts,
 			opts.from ?? 0,
 			opts.to ?? Number.MAX_SAFE_INTEGER,
+			...(opts.sessionIds ? [JSON.stringify(opts.sessionIds)] : []),
 			opts.limit ?? 1000,
 		) as unknown as (Omit<SearchHit, "sidechain"> & { sidechain: number })[];
 	return rows.map((r) => ({

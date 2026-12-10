@@ -155,7 +155,15 @@ export async function runSessionsSearch(
 					),
 				);
 
-			const hits = searchMessages(sdb, query, { ...range, limit: HIT_CAP });
+			// --project narrows the search itself, so other projects can't fill the cap.
+			const inProject = opts.project
+				? listSessions(db, { project: opts.project }).map((s) => s.id)
+				: undefined;
+			const hits = searchMessages(sdb, query, {
+				...range,
+				limit: HIT_CAP,
+				sessionIds: inProject,
+			});
 			const bySession = new Map<string, SearchHit[]>();
 			for (const h of hits) {
 				const list = bySession.get(h.sessionId);
@@ -163,15 +171,9 @@ export async function runSessionsSearch(
 				else bySession.set(h.sessionId, [h]);
 			}
 			const sessions = new Map(
-				listSessions(db, {
-					ids: [...bySession.keys()],
-					project: opts.project,
-				}).map((s) => [s.id, s]),
+				listSessions(db, { ids: [...bySession.keys()] }).map((s) => [s.id, s]),
 			);
-			// Keep best-match order; with --project, sessions outside it are dropped.
-			const ranked = [...bySession.entries()].filter(
-				([id]) => sessions.has(id) || !opts.project,
-			);
+			const ranked = [...bySession.entries()]; // best match first
 			const shown = ranked.slice(0, limit);
 
 			if (opts.json) {

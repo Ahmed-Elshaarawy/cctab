@@ -65,8 +65,14 @@ const INJECTED_TAGS = [
 	"bash-stdout",
 	"bash-stderr",
 	"user-memory-input",
+	// Context the IDE extensions attach next to what the user typed
+	"ide_opened_file",
+	"ide_selection",
+	"ide_diagnostics",
 ];
-const INJECTED = new RegExp(`^\\s*<(${INJECTED_TAGS.join("|")})>`);
+const INJECTED = new RegExp(`^\\s*<(${INJECTED_TAGS.join("|")})[\\s>]`);
+/** Claude Code writes slash commands as <command-message>/<command-name> tags at the very start. */
+const COMMAND_START = /^\s*<command-(name|message)>/;
 const COMMAND = /<command-name>\s*([^<]*?)\s*<\/command-name>/;
 const COMMAND_ARGS = /<command-args>([\s\S]*?)<\/command-args>/;
 const BASH_INPUT = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/;
@@ -93,18 +99,21 @@ export function userEntries(r: Rec): TranscriptEntry[] {
 	const content = message.content;
 	const texts: string[] = [];
 	let images = 0;
-	if (typeof content === "string") texts.push(content);
+	// Each text block is judged on its own: injected blocks can sit next to typed text.
+	const add = (t: string) => {
+		if (!INJECTED.test(t)) texts.push(t);
+	};
+	if (typeof content === "string") add(content);
 	else if (Array.isArray(content)) {
 		for (const b of content) {
 			if (!isObj(b)) continue;
 			if (b.type === "tool_result") return []; // tool output, not typed by the user
-			if (b.type === "text" && typeof b.text === "string") texts.push(b.text);
+			if (b.type === "text" && typeof b.text === "string") add(b.text);
 			else if (b.type === "image") images++;
 		}
 	}
 	const text = texts.join("\n\n");
 	if (!text.trim() && images === 0) return [];
-	if (INJECTED.test(text)) return [];
 	if (INTERRUPTED.test(text))
 		return [{ kind: "interrupted", uuid, ts, sidechain }];
 	const bash = BASH_INPUT.exec(text);
@@ -119,7 +128,7 @@ export function userEntries(r: Rec): TranscriptEntry[] {
 				sidechain,
 			},
 		];
-	const cmd = COMMAND.exec(text);
+	const cmd = COMMAND_START.test(text) ? COMMAND.exec(text) : null;
 	if (cmd?.[1]) {
 		const args = (COMMAND_ARGS.exec(text)?.[1] ?? "").trim();
 		return [{ kind: "command", uuid, ts, name: cmd[1], args, sidechain }];

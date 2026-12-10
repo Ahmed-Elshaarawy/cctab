@@ -267,20 +267,22 @@ Most `user` records are not typed by the user. Measured on 44k real records (str
 ~93% are tool results, the rest is a mix of prompts and text Claude Code injects. `core/transcript.ts`
 is the one place that tells them apart, in this order:
 
-| signal                                                                                                                                                                        | meaning                                | shown as           |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------ |
-| `isMeta: true`                                                                                                                                                                | injected instruction (skills, caveats) | skipped            |
-| `isCompactSummary: true` (also `isVisibleInTranscriptOnly`)                                                                                                                   | summary written at compaction          | "compacted" marker |
-| `isVisibleInTranscriptOnly: true` (without the above)                                                                                                                         | UI-only note                           | skipped            |
-| any `tool_result` content block (also `toolUseResult` field)                                                                                                                  | tool output                            | skipped            |
-| text starting with `<system-reminder>`, `<task-notification>`, `<local-command-caveat>`, `<local-command-stdout>`/`-stderr`, `<bash-stdout>`/`-stderr`, `<user-memory-input>` | injected by Claude Code                | skipped            |
-| `[Request interrupted by user…]`                                                                                                                                              | the user pressed Esc                   | "interrupted"      |
-| `<bash-input>cmd</bash-input>`                                                                                                                                                | `!` shell command                      | command `! cmd`    |
-| `<command-name>/x</command-name>` (+ `<command-args>`)                                                                                                                        | slash command                          | command `/x args`  |
-| anything else (string, or `text` blocks; `image` blocks counted)                                                                                                              | **a prompt**                           | prompt             |
+| signal                                                                                                                                                                                                                                                   | meaning                                | shown as           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------ |
+| `isMeta: true`                                                                                                                                                                                                                                           | injected instruction (skills, caveats) | skipped            |
+| `isCompactSummary: true` (also `isVisibleInTranscriptOnly`)                                                                                                                                                                                              | summary written at compaction          | "compacted" marker |
+| `isVisibleInTranscriptOnly: true` (without the above)                                                                                                                                                                                                    | UI-only note                           | skipped            |
+| any `tool_result` content block (also `toolUseResult` field)                                                                                                                                                                                             | tool output                            | skipped            |
+| text starting with `<system-reminder>`, `<task-notification>`, `<local-command-caveat>`, `<local-command-stdout>`/`-stderr`, `<bash-stdout>`/`-stderr`, `<user-memory-input>`, IDE context (`<ide_opened_file>`, `<ide_selection>`, `<ide_diagnostics>`) | injected                               | that block skipped |
+| `[Request interrupted by user…]`                                                                                                                                                                                                                         | the user pressed Esc                   | "interrupted"      |
+| `<bash-input>cmd</bash-input>`                                                                                                                                                                                                                           | `!` shell command                      | command `! cmd`    |
+| text starting with `<command-name>` or `<command-message>` (+ `<command-args>`)                                                                                                                                                                          | slash command                          | command `/x args`  |
+| anything else (string, or `text` blocks; `image` blocks counted)                                                                                                                                                                                         | **a prompt**                           | prompt             |
 
-`message.content` is either a string or an array of blocks. A prompt that merely starts with an
-unknown tag (`<div> is broken`) is still a prompt: only the tags above are treated as injected.
+`message.content` is either a string or an array of blocks. Each text block is judged on its own:
+injected blocks are dropped and the rest form the prompt (IDE extensions put context blocks next to
+what the user typed). A prompt that merely starts with an unknown tag (`<div> is broken`) or mentions
+`<command-name>` mid-text is still a prompt.
 Subagent files hold the subagent's own "prompts" (written by the parent agent), marked
 `isSidechain: true`; session prompt counts use the main file only.
 

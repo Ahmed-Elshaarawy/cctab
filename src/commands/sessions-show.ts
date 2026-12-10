@@ -10,7 +10,12 @@ import {
 import { readTranscript } from "../core/transcript.js";
 import { c as pc } from "../utils/colors.js";
 import { localDateTime } from "../utils/dates.js";
-import { formatCost, formatDuration, truncate } from "../utils/format.js";
+import {
+	formatCost,
+	formatDuration,
+	stripControl,
+	truncate,
+} from "../utils/format.js";
 import { type Column, renderTable } from "../utils/table.js";
 import {
 	type IndexArgs,
@@ -174,7 +179,7 @@ function renderShow(
 		);
 	}
 	if (prompt) {
-		const one = prompt.replace(/\s+/g, " ");
+		const one = stripControl(prompt).replace(/\s+/g, " ");
 		lines.push(
 			"",
 			`${pc.dim("First prompt")}  ${truncate(one, Math.max(20, Math.min(width, 200) - 14))}`,
@@ -205,6 +210,15 @@ export async function planResume(
 ): Promise<ResumePlan> {
 	return withIndex(opts, (db) => {
 		const s = resolveSession(db, ref);
+		// The id reaches a shell on Windows: accept only the UUIDs Claude Code writes.
+		if (
+			!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+				s.id,
+			)
+		)
+			throw new UserError(
+				`Not a Claude Code session id: ${JSON.stringify(s.id)}`,
+			);
 		const cwd = s.project;
 		if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
 			throw new UserError(
@@ -234,7 +248,7 @@ export const resumeCommandLine = (
 /** Runs Claude Code in the foreground; resolves with its exit code. */
 export function runResume(plan: ResumePlan): Promise<number> {
 	return new Promise((resolve, reject) => {
-		// On Windows `claude` is a .cmd shim, which needs a shell. The arguments are a UUID: nothing to escape.
+		// On Windows `claude` is a .cmd shim, which needs a shell. planResume checked the id is a UUID.
 		const child = spawn(plan.command, plan.args, {
 			cwd: plan.cwd,
 			stdio: "inherit",

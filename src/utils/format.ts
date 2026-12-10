@@ -78,3 +78,11 @@ export function formatDuration(ms: number): string {
 	const d = Math.floor(h / 24);
 	return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
 }
+
+/**
+ * Removes control characters except tab and newline: transcript text must never send escape
+ * sequences to a terminal, and they can't be searched for anyway.
+ */
+export const stripControl = (t: string): string =>
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: removing them is the point
+	t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
