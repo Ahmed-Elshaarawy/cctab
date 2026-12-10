@@ -3,10 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { type Database, loadSqlite } from "../utils/sqlite.js";
 import { cacheDir } from "./paths.js";
+import { eventCost, pricingVersion } from "./pricing.js";
 import type { UsageEvent } from "./types.js";
 
 /** Bump when the schema OR parsing rules change: the cache is then rebuilt from the logs. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const defaultDbPath = (): string =>
 	path.join(cacheDir(), "index.sqlite");
@@ -40,10 +41,14 @@ CREATE TABLE IF NOT EXISTS events (
 	cw1h INTEGER NOT NULL,
 	cr INTEGER NOT NULL,
 	web INTEGER NOT NULL,
-	fast INTEGER NOT NULL
+	fast INTEGER NOT NULL,
+	-- USD at index time; NULL = unknown model. Re-priced when pricing.json changes.
+	cost REAL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id);
+-- Covering index: period totals are answered from the index alone (no table scan).
+CREATE INDEX IF NOT EXISTS events_totals ON events (ts, input, output, cw5m, cw1h, cr, cost);
 CREATE TABLE IF NOT EXISTS sessions (
 	session_id TEXT PRIMARY KEY,
 	title TEXT,
@@ -69,7 +74,30 @@ export function openDb(dbPath = defaultDbPath()): Database {
 	db.prepare(
 		"INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)",
 	).run(String(SCHEMA_VERSION));
+	repriceIfNeeded(db);
 	return db;
+}
+
+/** Recomputes stored costs when pricing.json changed since they were written. */
+function repriceIfNeeded(db: Database): void {
+	const current = pricingVersion();
+	const row = db
+		.prepare("SELECT value FROM meta WHERE key = 'pricing_version'")
+		.get() as { value: string } | undefined;
+	if (row?.value === current) return;
+	const update = db.prepare("UPDATE events SET cost = ? WHERE key = ?");
+	db.exec("BEGIN IMMEDIATE");
+	try {
+		for (const e of queryEvents(db, { from: 0, to: Number.MAX_SAFE_INTEGER }))
+			update.run(eventCost(e), e.key);
+		db.prepare(
+			"INSERT OR REPLACE INTO meta (key, value) VALUES ('pricing_version', ?)",
+		).run(current);
+		db.exec("COMMIT");
+	} catch (err) {
+		db.exec("ROLLBACK");
+		throw err;
+	}
 }
 
 /** Read-only open for the statusline. Returns null if there is no usable index yet. */
@@ -127,24 +155,9 @@ interface EventRow {
 }
 
 export function queryEvents(db: Database, f: EventFilter): UsageEvent[] {
-	const where = ["ts >= ?", "ts < ?"];
-	const params: (string | number)[] = [
-		f.from,
-		Math.min(f.to, Number.MAX_SAFE_INTEGER),
-	];
-	if (f.project) {
-		where.push(
-			"(project LIKE ? ESCAPE '\\' OR project_dir LIKE ? ESCAPE '\\')",
-		);
-		const like = `%${f.project.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-		params.push(like, like);
-	}
-	if (f.sessionId) {
-		where.push("session_id = ?");
-		params.push(f.sessionId);
-	}
+	const { sql, params } = whereClause(f);
 	const rows = db
-		.prepare(`SELECT * FROM events WHERE ${where.join(" AND ")} ORDER BY ts`)
+		.prepare(`SELECT * FROM events WHERE ${sql} ORDER BY ts`)
 		.all(...params) as unknown as EventRow[];
 	return rows.map(rowToEvent);
 }
@@ -206,4 +219,103 @@ export function fileState(db: Database, filePath: string): FileState | null {
 	return row
 		? { size: row.size, mtimeMs: row.mtime_ms, offset: row.offset }
 		: null;
+}
+
+/** What a report can be grouped by in SQL. `bucket` = 15-minute UTC buckets (merged into local days in JS). */
+export type AggregateBy = "none" | "project" | "model" | "session" | "bucket";
+
+const GROUP_EXPR: Record<AggregateBy, string> = {
+	none: "''",
+	project: "project",
+	model: "model",
+	session: "session_id",
+	bucket: "(ts / 900000)",
+};
+
+export const BUCKET_MS = 900_000;
+
+export interface AggregateRow {
+	key: string;
+	inputTokens: number;
+	outputTokens: number;
+	cacheWrite5mTokens: number;
+	cacheWrite1hTokens: number;
+	cacheReadTokens: number;
+	/** Sum of known costs. */
+	cost: number;
+	/** Responses whose model has no known price. */
+	unknownCostEvents: number;
+	events: number;
+	lastActive: number;
+	/** A project path seen in the group (useful for --by session). */
+	project: string;
+}
+
+function whereClause(f: EventFilter): {
+	sql: string;
+	params: (string | number)[];
+} {
+	const where = ["ts >= ?", "ts < ?"];
+	const params: (string | number)[] = [
+		f.from,
+		Math.min(f.to, Number.MAX_SAFE_INTEGER),
+	];
+	if (f.project) {
+		where.push(
+			"(project LIKE ? ESCAPE '\\' OR project_dir LIKE ? ESCAPE '\\')",
+		);
+		const like = `%${f.project.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+		params.push(like, like);
+	}
+	if (f.sessionId) {
+		where.push("session_id = ?");
+		params.push(f.sessionId);
+	}
+	return { sql: where.join(" AND "), params };
+}
+
+/** Sums tokens and stored costs in SQL. Fast even for hundreds of thousands of responses. */
+export function aggregate(
+	db: Database,
+	f: EventFilter,
+	by: AggregateBy = "none",
+): AggregateRow[] {
+	const { sql, params } = whereClause(f);
+	const key = GROUP_EXPR[by];
+	const rows = db
+		.prepare(
+			`SELECT CAST(${key} AS TEXT) AS key,
+				SUM(input) AS i, SUM(output) AS o, SUM(cw5m) AS w5, SUM(cw1h) AS w1, SUM(cr) AS r,
+				COALESCE(SUM(cost), 0) AS cost, SUM(cost IS NULL) AS unknown, COUNT(*) AS n,
+				MAX(ts) AS last${by === "session" ? ", MAX(project) AS project" : ""}
+			FROM events WHERE ${sql}${by === "none" ? "" : ` GROUP BY ${key}`}`,
+		)
+		.all(...params) as {
+		key: string;
+		i: number;
+		o: number;
+		w5: number;
+		w1: number;
+		r: number;
+		cost: number;
+		unknown: number;
+		n: number;
+		last: number;
+		project: string;
+	}[];
+	return rows
+		.filter((r) => r.n > 0)
+		.map((r) => ({
+			key: r.key,
+			inputTokens: r.i,
+			outputTokens: r.o,
+			cacheWrite5mTokens: r.w5,
+			cacheWrite1hTokens: r.w1,
+			cacheReadTokens: r.r,
+			cost: r.cost,
+			unknownCostEvents: r.unknown,
+			events: r.n,
+			lastActive: r.last,
+			project: r.project ?? "",
+		}));
 }

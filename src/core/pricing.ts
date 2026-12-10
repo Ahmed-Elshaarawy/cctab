@@ -26,6 +26,17 @@ export function defaultPricing(): Pricing {
 	return bundled as Pricing;
 }
 
+/** Fingerprint of the price table; stored costs are recomputed when it changes. */
+export function pricingVersion(pricing: Pricing = defaultPricing()): string {
+	const text = JSON.stringify(pricing);
+	let h = 0x811c9dc5; // FNV-1a
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return `${pricing.updated}-${(h >>> 0).toString(16)}`;
+}
+
 const PER_TOKEN = 1e-6;
 
 /**

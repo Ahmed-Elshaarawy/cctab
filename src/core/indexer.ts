@@ -7,6 +7,7 @@ import {
 	parseLine,
 	readLines,
 } from "./parser.js";
+import { eventCost } from "./pricing.js";
 import type { LogFile } from "./types.js";
 
 export interface IndexResult {
@@ -49,8 +50,8 @@ export async function updateIndex(
 	const deleteFileEvents = db.prepare("DELETE FROM events WHERE file_id = ?");
 	const insertEvent = db.prepare(`
 		INSERT OR IGNORE INTO events (key, file_id, session_id, ts, model, project, project_dir, git_branch,
-			is_sidechain, input, output, cw5m, cw1h, cr, web, fast)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+			is_sidechain, input, output, cw5m, cw1h, cr, web, fast, cost)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 	const setTitle = db.prepare(
 		"INSERT INTO sessions (session_id, title) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET title = excluded.title",
 	);
@@ -120,6 +121,7 @@ export async function updateIndex(
 						e.cacheReadTokens,
 						e.webSearchRequests,
 						e.fast ? 1 : 0,
+						eventCost(e),
 					);
 					newEvents += Number(r.changes);
 				} else if (p.kind === "title") {
