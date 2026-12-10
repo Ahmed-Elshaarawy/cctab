@@ -8,6 +8,7 @@ import { registerSessions } from "./commands/sessions.js";
 import { UserError } from "./commands/shared.js";
 import { registerStatusline } from "./commands/statusline.js";
 import { registerStubs } from "./commands/stubs.js";
+import { registerUi } from "./commands/ui.js";
 import { registerUsage } from "./commands/usage.js";
 import { cErr as pc } from "./utils/colors.js";
 import { ensureConfig } from "./utils/config.js";
@@ -38,6 +39,7 @@ registerDoctor(program);
 registerConfig(program);
 registerPrices(program);
 registerIndex(program);
+registerUi(program);
 registerStubs(program);
 
 // Create the config file with defaults on first run (best effort, never fatal).

@@ -23,6 +23,17 @@ export interface LoadedIndex {
 	result: IndexResult;
 }
 
+let freshnessMs = 0;
+const lastUpdate = new Map<string, { at: number; result: IndexResult }>();
+
+/**
+ * A long-running process (cctab ui) can skip re-scanning the logs when it updated the index
+ * less than `ms` ago. The CLI keeps the default 0: always up to date.
+ */
+export function setIndexFreshness(ms: number): void {
+	freshnessMs = ms;
+}
+
 /** Opens the index and brings it up to date. Prints progress on stderr for long runs. */
 export async function loadIndex(opts: IndexOptions): Promise<LoadedIndex> {
 	const claudeDir = resolveClaudeDir(opts.claudeDir);
@@ -34,6 +45,9 @@ export async function loadIndex(opts: IndexOptions): Promise<LoadedIndex> {
 	const dbPath = defaultDbPath(claudeDir);
 	const firstRun = !fs.existsSync(dbPath);
 	const db = openDb(dbPath);
+	const recent = lastUpdate.get(dbPath);
+	if (recent && Date.now() - recent.at < freshnessMs)
+		return { db, claudeDir, result: recent.result };
 	const files = discoverLogFiles(claudeDir);
 
 	const showProgress = !opts.quiet && process.stderr.isTTY && files.length > 20;
@@ -55,6 +69,7 @@ export async function loadIndex(opts: IndexOptions): Promise<LoadedIndex> {
 	});
 	if (showProgress) process.stderr.write("\r\x1b[2K");
 	setMeta(db, LAST_FULL_INDEX, String(Date.now()));
+	if (freshnessMs > 0) lastUpdate.set(dbPath, { at: Date.now(), result });
 
 	if (opts.verbose) {
 		const skipped = totalInvalidLines(db);

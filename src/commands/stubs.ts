@@ -2,7 +2,6 @@ import type { Command } from "commander";
 import { c as pc } from "../utils/colors.js";
 
 const COMING: [name: string, version: string, description: string][] = [
-	["ui", "v0.4", "Local web dashboard"],
 	["run", "v1.0", "Parallel Claude Code sessions on git worktrees"],
 ];
 
