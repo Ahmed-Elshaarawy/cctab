@@ -16,6 +16,8 @@ export interface StreamState {
 	/** The result line's subtype: success, error_max_budget_usd, error_max_turns, … */
 	result: string | null;
 	isError: boolean;
+	/** The result line's text on an error ("Invalid API key", …). */
+	resultText: string | null;
 	turns: number | null;
 }
 
@@ -34,6 +36,7 @@ export class StreamReader {
 		done: false,
 		result: null,
 		isError: false,
+		resultText: null,
 		turns: null,
 	};
 	private costs = new Map<string, number>();
@@ -59,6 +62,15 @@ export class StreamReader {
 			if (typeof raw.total_cost_usd === "number")
 				s.costUSD = num(raw.total_cost_usd);
 			if (typeof raw.num_turns === "number") s.turns = raw.num_turns;
+			if (s.isError) {
+				const errs = Array.isArray(raw.errors)
+					? raw.errors.filter((e): e is string => typeof e === "string")
+					: [];
+				s.resultText =
+					typeof raw.result === "string" && raw.result
+						? raw.result
+						: errs.join("; ") || null;
+			}
 			return true;
 		}
 		return false;

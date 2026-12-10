@@ -20,10 +20,31 @@ const usage = {
 };
 const mode = process.env.FAKE_CLAUDE_MODE ?? "edit";
 
+// The prompt is the argument after -p; the long-task route pipes the task on stdin.
+if (process.env.FAKE_CLAUDE_STDIN && !process.stdin.isTTY) {
+	let input = "";
+	for await (const chunk of process.stdin) input += chunk;
+	fs.writeFileSync(process.env.FAKE_CLAUDE_STDIN, input);
+}
 say({ type: "system", subtype: "init" });
 if (mode === "crash") {
 	process.stderr.write("Error: something went wrong\n");
 	process.exit(1);
+}
+if (mode === "autherror") {
+	say({
+		type: "result",
+		subtype: "success",
+		is_error: true,
+		result: "Invalid API key",
+		total_cost_usd: 0,
+	});
+	process.exit(1);
+}
+if (mode === "wait") {
+	// Stays alive until killed: stands in for a run still working.
+	setInterval(() => {}, 1000);
+	await new Promise(() => {});
 }
 say({
 	type: "assistant",

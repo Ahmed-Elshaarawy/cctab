@@ -13,6 +13,7 @@ import {
 	changedFiles,
 	commitsAhead,
 	git,
+	ignoredFiles,
 	listWorktrees,
 	type Worktree,
 } from "./git.js";
@@ -38,6 +39,18 @@ export interface RunItem {
 	endedAt?: number;
 	/** Claude Code's result subtype (success, error_max_budget_usd, …) or our own error text. */
 	result?: string;
+	/** The claude process: it can outlive cctab (crash, closed terminal), so clean checks it too. */
+	pid?: number;
+}
+
+/**
+ * Is anything still working in this item's worktree? Only an unfinished item can be: once a run
+ * has ended, its pid may belong to another program. An unfinished one is alive while cctab or
+ * its claude process is (claude can outlive cctab: crash, closed terminal).
+ */
+export function itemAlive(run: Run, item: RunItem): boolean {
+	if (item.status !== "running" && item.status !== "starting") return false;
+	return isAlive(run.pid) || (item.pid !== undefined && isAlive(item.pid));
 }
 
 export interface Run {
@@ -54,42 +67,43 @@ export interface Run {
 	items: RunItem[];
 }
 
-interface Store {
-	version: 1;
-	runs: Run[];
-}
-
-const storePath = () => path.join(configDir(), "runs.json");
+// One file per run (<config>/runs/<id>.json): cctab processes running side by side each write
+// only their own run, so none can overwrite another's record.
+const runsDir = () => path.join(configDir(), "runs");
+const runFile = (id: string) => path.join(runsDir(), `${id}.json`);
 
 export function readRuns(): Run[] {
+	let names: string[];
 	try {
-		const s = JSON.parse(fs.readFileSync(storePath(), "utf8")) as Store;
-		return Array.isArray(s?.runs) ? s.runs : [];
+		names = fs.readdirSync(runsDir());
 	} catch {
 		return [];
 	}
+	const out: Run[] = [];
+	for (const name of names) {
+		if (!/^[0-9a-f]+\.json$/.test(name)) continue;
+		try {
+			const r = JSON.parse(
+				fs.readFileSync(path.join(runsDir(), name), "utf8"),
+			) as Run;
+			if (r && typeof r.id === "string" && Array.isArray(r.items)) out.push(r);
+		} catch {
+			// Half-written or damaged: skip it rather than fail every command.
+		}
+	}
+	return out;
 }
 
-function writeRuns(runs: Run[]): void {
-	fs.mkdirSync(configDir(), { recursive: true });
-	const file = storePath();
+export function saveRun(run: Run): void {
+	fs.mkdirSync(runsDir(), { recursive: true });
+	const file = runFile(run.id);
 	const tmp = `${file}.${process.pid}.tmp`;
-	fs.writeFileSync(
-		tmp,
-		`${JSON.stringify({ version: 1, runs } satisfies Store, null, 2)}\n`,
-	);
+	fs.writeFileSync(tmp, `${JSON.stringify(run, null, 2)}\n`);
 	fs.renameSync(tmp, file);
 }
 
-/** Read-modify-write of one run (other runs, possibly from other cctab processes, are kept). */
-export function saveRun(run: Run): void {
-	const runs = readRuns().filter((r) => r.id !== run.id);
-	runs.push(run);
-	writeRuns(runs);
-}
-
 export function forgetRun(id: string): void {
-	writeRuns(readRuns().filter((r) => r.id !== id));
+	fs.rmSync(runFile(id), { force: true });
 }
 
 export const newRunId = () => crypto.randomBytes(3).toString("hex");
@@ -169,6 +183,7 @@ export function cleanVerdict(
 ): Verdict {
 	const w = worktrees.find((x) => samePath(x.path, item.path));
 	if (!w) return { action: "forget", reason: "the worktree is already gone" };
+	if (itemAlive(run, item)) return { action: "keep", reason: "still running" };
 	let staleLock = false;
 	if (w.locked !== null) {
 		if (w.locked !== lockReason(run))
@@ -176,6 +191,7 @@ export function cleanVerdict(
 				action: "keep",
 				reason: "locked by something other than this run",
 			};
+		// Our lock is held while cctab is live (it lifts it per run as each one ends).
 		if (isAlive(run.pid)) return { action: "keep", reason: "still running" };
 		staleLock = true; // our lock, but cctab is gone (crash, closed terminal)
 	}
@@ -185,9 +201,12 @@ export function cleanVerdict(
 			reason: `it is on another branch now (${w.branch ?? "detached"})`,
 		};
 	let dirty: string[];
+	let ignored: string[];
 	let ahead: number;
 	try {
 		dirty = changedFiles(item.path);
+		// git worktree remove deletes gitignored files without asking (reports, logs, .env).
+		ignored = ignoredFiles(item.path);
 		const base =
 			run.baseBranch && branchExists(run.repo, run.baseBranch)
 				? run.baseBranch
@@ -203,6 +222,11 @@ export function cleanVerdict(
 		return {
 			action: "keep",
 			reason: `${dirty.length} uncommitted change${dirty.length === 1 ? "" : "s"}`,
+		};
+	if (ignored.length > 0)
+		return {
+			action: "keep",
+			reason: `${ignored.length} gitignored file${ignored.length === 1 ? "" : "s"} or folder${ignored.length === 1 ? "" : "s"} (e.g. ${ignored[0]}) that removing would delete`,
 		};
 	if (ahead > 0)
 		return {

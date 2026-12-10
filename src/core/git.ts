@@ -115,3 +115,15 @@ export function changeSummary(worktree: string, baseSha: string): string {
 		return "unknown";
 	}
 }
+
+/** Gitignored files and folders (a folder counts once): git worktree remove deletes them silently. */
+export function ignoredFiles(cwd: string): string[] {
+	const out = git(cwd, [
+		"ls-files",
+		"--others",
+		"--ignored",
+		"--exclude-standard",
+		"--directory",
+	]);
+	return out ? out.split("\n") : [];
+}

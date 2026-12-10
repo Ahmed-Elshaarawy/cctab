@@ -3,22 +3,30 @@
 // runs may edit files in their worktree only (acceptEdits), anything needing approval is denied.
 import { type ChildProcess, spawn } from "node:child_process";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import readline from "node:readline";
 import type { Command } from "commander";
 import {
+	branchExists,
 	changeSummary,
 	currentBranch,
+	git,
 	hasTrackedChanges,
 	headSha,
 	repoRoot,
 } from "../core/git.js";
 import {
+	branchName,
 	createWorktree,
+	forgetRun,
 	type ItemStatus,
 	newRunId,
 	type Run,
 	type RunItem,
+	readRuns,
+	removeWorktree,
 	samePath,
 	saveRun,
 	unlockWorktree,
@@ -79,6 +87,7 @@ Examples:
   $ cctab run "try three ways to speed up the search query" -n 3 --budget 6
   $ cctab run --list
   $ cctab run --clean
+  $ cctab run --yes -- "-v is ignored by the parser, fix it"   (a task starting with - goes after --)
 
 Each run starts from your current commit in a new worktree next to the repo
 (<repo>.cctab/<run>-<n>) on a new branch (cctab/<run>-<n>). Runs may edit files in their own
@@ -130,17 +139,66 @@ export interface RunOptions {
 
 export const MAX_RUNS = 8;
 
-/** The claude program, or a test double: CCTAB_CLAUDE_BIN may point at a .js/.mjs script. */
-function claudeCommand(): [string, string[]] {
-	const bin = process.env.CCTAB_CLAUDE_BIN;
-	if (bin && /\.m?js$/.test(bin)) return [process.execPath, [bin]];
-	return [bin || "claude", []];
+const readRunsHas = (run: Run) => readRuns().some((r) => r.id === run.id);
+
+export interface ClaudeCommand {
+	cmd: string;
+	pre: string[];
+	/** A Windows .cmd shim (npm install): it can only run through cmd.exe. */
+	viaCmd: boolean;
 }
 
-export function claudeArgs(o: RunOptions, sessionId: string): string[] {
+/**
+ * The claude program. On Windows, spawn without a shell finds only .exe files, so look for
+ * claude.exe, then the npm shim claude.cmd, on PATH. CCTAB_CLAUDE_BIN overrides (tests use a
+ * .mjs double).
+ */
+export function resolveClaude(
+	env: NodeJS.ProcessEnv = process.env,
+	platform: NodeJS.Platform = process.platform,
+): ClaudeCommand {
+	const bin = env.CCTAB_CLAUDE_BIN;
+	if (bin && /\.m?js$/.test(bin))
+		return { cmd: process.execPath, pre: [bin], viaCmd: false };
+	const isCmd = (f: string) => platform === "win32" && /\.(cmd|bat)$/i.test(f);
+	if (bin) return { cmd: bin, pre: [], viaCmd: isCmd(bin) };
+	if (platform === "win32") {
+		const dirs = (env.PATH ?? env.Path ?? "").split(";").filter(Boolean);
+		for (const ext of [".exe", ".cmd"])
+			for (const dir of dirs) {
+				const f = path.win32.join(dir, `claude${ext}`);
+				if (fs.existsSync(f)) return { cmd: f, pre: [], viaCmd: isCmd(f) };
+			}
+	}
+	return { cmd: "claude", pre: [], viaCmd: false };
+}
+
+/** Over this length (or through cmd.exe, which can't quote arbitrary text) the task goes on stdin. */
+const MAX_ARG_TASK = 8000;
+export const STDIN_PROMPT =
+	"Carry out the task given in the piped input. Work only in the current folder.";
+/** Model names are passed through cmd.exe for npm installs: allow only plain characters. */
+const SAFE_TOKEN = /^[A-Za-z0-9._:@[\]-]+$/;
+
+export function taskOnStdin(o: RunOptions, viaCmd: boolean): boolean {
+	return viaCmd || o.task.length > MAX_ARG_TASK;
+}
+
+export function claudeArgs(
+	o: RunOptions,
+	sessionId: string,
+	stdinTask = false,
+): string[] {
+	// The positional prompt comes right after -p. A task starting with "-" gets a leading space,
+	// so claude reads it as the prompt, not as an option.
+	const prompt = stdinTask
+		? STDIN_PROMPT
+		: o.task.startsWith("-")
+			? ` ${o.task}`
+			: o.task;
 	const args = [
 		"-p",
-		o.task,
+		prompt,
 		"--output-format",
 		"stream-json",
 		"--verbose",
@@ -187,6 +245,12 @@ export async function startRun(o: RunOptions): Promise<Run> {
 		throw new UserError(`-n must be a whole number from 1 to ${MAX_RUNS}.`);
 	if (o.budget !== undefined && !(o.budget > 0))
 		throw new UserError("--budget must be more than 0 (US dollars).");
+	if (o.model !== undefined && !SAFE_TOKEN.test(o.model))
+		throw new UserError(`--model: "${o.model}" isn't a model name.`);
+	if (Buffer.byteLength(o.task) > 9 * 1024 * 1024)
+		throw new UserError(
+			"The task is too long (Claude Code reads at most 10 MB).",
+		);
 	const repo = repoRoot(cwd);
 	if (!repo)
 		throw new UserError(
@@ -241,23 +305,49 @@ export async function startRun(o: RunOptions): Promise<Run> {
 		}
 	}
 
+	// All worktrees first: if one can't be made, nothing has started yet, and the fresh ones
+	// (untouched, at the base commit) are removed again.
 	saveRun(run);
-	const live: Live[] = [];
-	for (let n = 1; n <= o.n; n++) {
-		const wt = createWorktree(run, n);
-		const item: RunItem = {
-			n,
-			...wt,
-			sessionId: crypto.randomUUID(),
-			status: "starting",
-			costUSD: 0,
-			turns: 0,
-			startedAt: Date.now(),
-		};
-		run.items.push(item);
-		saveRun(run);
-		live.push(launch(o, item));
+	try {
+		for (let n = 1; n <= o.n; n++) {
+			const wt = createWorktree(run, n);
+			run.items.push({
+				n,
+				...wt,
+				sessionId: crypto.randomUUID(),
+				status: "starting",
+				costUSD: 0,
+				turns: 0,
+				startedAt: Date.now(),
+			});
+			saveRun(run);
+		}
+	} catch (err) {
+		for (const item of run.items) {
+			try {
+				removeWorktree(run, item, true);
+			} catch {
+				// Left in place; --clean will look at it.
+			}
+		}
+		// git may have made the failed one's branch before failing: still at the base commit, so
+		// "git branch -d" (never -D) can remove it.
+		const failed = branchName(run.id, run.items.length + 1);
+		if (branchExists(repo, failed)) {
+			try {
+				git(repo, ["branch", "-d", failed]);
+			} catch {
+				// Kept; harmless.
+			}
+		}
+		if (readRunsHas(run)) forgetRun(run.id);
+		throw new UserError(
+			`Couldn't create worktree #${run.items.length + 1}; nothing was started. ${(err as Error).message.split("\n")[0]}`,
+		);
 	}
+	const claude = resolveClaude();
+	const live = run.items.map((item) => launch(o, item, claude));
+	saveRun(run); // with the claude pids
 
 	let stopping = false;
 	const onSigint = () => {
@@ -266,11 +356,8 @@ export async function startRun(o: RunOptions): Promise<Run> {
 			out.write(
 				`\n${pc.yellow("Stopping:")} each run ends its current step. Ctrl+C again to end them now.\n`,
 			);
-			// On POSIX the terminal already sent SIGINT to the whole group; forward it in case
-			// ours came from elsewhere. Windows: Ctrl+C reaches every console process itself, and
-			// kill() there would end the run abruptly.
-			if (process.platform !== "win32")
-				for (const l of live) l.child?.kill("SIGINT");
+			// The terminal sends Ctrl+C to the runs too (same process group / console): no need
+			// to forward it, and a second SIGINT would make Claude Code quit at once.
 		} else for (const l of live) l.child?.kill();
 	};
 	process.on("SIGINT", onSigint);
@@ -295,18 +382,36 @@ export async function startRun(o: RunOptions): Promise<Run> {
 	return run;
 }
 
-function launch(o: RunOptions, item: RunItem): Live {
+function launch(o: RunOptions, item: RunItem, claude: ClaudeCommand): Live {
 	const reader = new StreamReader();
 	const stderr: string[] = [];
-	const [cmd, pre] = claudeCommand();
+	const stdinTask = taskOnStdin(o, claude.viaCmd);
+	const args = [...claude.pre, ...claudeArgs(o, item.sessionId, stdinTask)];
 	let child: ChildProcess | null = null;
 	const exited = new Promise<void>((resolve) => {
 		try {
-			child = spawn(cmd, [...pre, ...claudeArgs(o, item.sessionId)], {
+			// No windowsHide: a hidden child gets its own console and never sees Ctrl+C.
+			const opts = {
 				cwd: item.path,
-				stdio: ["ignore", "pipe", "pipe"],
-				windowsHide: true,
-			});
+				stdio: [stdinTask ? "pipe" : "ignore", "pipe", "pipe"] as (
+					| "pipe"
+					| "ignore"
+				)[],
+			};
+			child = claude.viaCmd
+				? // Every argument here is a fixed flag, a uuid, a number, a checked model name or
+					// STDIN_PROMPT: none holds cmd.exe metacharacters. The task itself goes on stdin.
+					spawn(
+						"cmd.exe",
+						[
+							"/d",
+							"/s",
+							"/c",
+							`"${[`"${claude.cmd}"`, ...args.map((a) => (/\s/.test(a) ? `"${a}"` : a))].join(" ")}"`,
+						],
+						{ ...opts, windowsVerbatimArguments: true },
+					)
+				: spawn(claude.cmd, args, opts);
 		} catch (err) {
 			stderr.push((err as Error).message);
 			resolve();
@@ -314,6 +419,11 @@ function launch(o: RunOptions, item: RunItem): Live {
 		}
 		item.status = "running";
 		const c = child as ChildProcess;
+		item.pid = c.pid;
+		if (stdinTask && c.stdin) {
+			c.stdin.on("error", () => {}); // claude may exit before reading it all
+			c.stdin.end(o.task);
+		}
 		readline
 			.createInterface({ input: c.stdout as NodeJS.ReadableStream })
 			.on("line", (line) => {
@@ -348,13 +458,16 @@ function finish(run: Run, l: Live, stopping: boolean): void {
 	item.costUSD = s.costUSD;
 	if (s.turns !== null) item.turns = s.turns;
 	if (s.done) {
-		item.result = s.result ?? undefined;
+		item.result = s.isError
+			? stripControl(s.resultText ?? s.result ?? "error").slice(0, 300)
+			: (s.result ?? undefined);
+		// Claude Code reports some errors (login, API) as subtype "success" with is_error.
 		item.status =
-			s.result === "success"
-				? "done"
-				: s.result === "error_max_budget_usd"
-					? "over-budget"
-					: "failed";
+			s.result === "error_max_budget_usd"
+				? "over-budget"
+				: s.isError
+					? "failed"
+					: "done";
 	} else {
 		item.status = stopping ? "stopped" : "failed";
 		const last = stderr.filter((x) => x.trim()).at(-1);
