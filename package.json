@@ -14,10 +14,10 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Ahmed-Elshaarawy/ccmeter.git"
+		"url": "git+https://github.com/Ahmed-Elshaarawy/cctab.git"
 	},
-	"homepage": "https://github.com/Ahmed-Elshaarawy/ccmeter#readme",
-	"bugs": "https://github.com/Ahmed-Elshaarawy/ccmeter/issues",
+	"homepage": "https://github.com/Ahmed-Elshaarawy/cctab#readme",
+	"bugs": "https://github.com/Ahmed-Elshaarawy/cctab/issues",
 	"type": "module",
 	"bin": {
 		"cctab": "dist/cli.js"
