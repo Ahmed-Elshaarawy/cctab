@@ -4,10 +4,10 @@ import { registerConfig } from "./commands/config.js";
 import { registerDoctor } from "./commands/doctor.js";
 import { registerIndex } from "./commands/index-cmd.js";
 import { registerPrices } from "./commands/prices.js";
+import { registerRun } from "./commands/run.js";
 import { registerSessions } from "./commands/sessions.js";
 import { UserError } from "./commands/shared.js";
 import { registerStatusline } from "./commands/statusline.js";
-import { registerStubs } from "./commands/stubs.js";
 import { registerUi } from "./commands/ui.js";
 import { registerUsage } from "./commands/usage.js";
 import { cErr as pc } from "./utils/colors.js";
@@ -40,7 +40,7 @@ registerConfig(program);
 registerPrices(program);
 registerIndex(program);
 registerUi(program);
-registerStubs(program);
+registerRun(program);
 
 // Create the config file with defaults on first run (best effort, never fatal).
 program.hook("preAction", () => {

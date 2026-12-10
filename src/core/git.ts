@@ -72,6 +72,11 @@ export function changedFiles(cwd: string): string[] {
 	return out ? out.split("\n") : [];
 }
 
+/** Changes to tracked files only: fast even in a huge repository (no untracked-file scan). */
+export function hasTrackedChanges(cwd: string): boolean {
+	return git(cwd, ["status", "--porcelain", "--untracked-files=no"]) !== "";
+}
+
 /** Commits on `branch` that `base` doesn't have. */
 export function commitsAhead(
 	cwd: string,

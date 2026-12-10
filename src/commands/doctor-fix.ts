@@ -146,7 +146,7 @@ export function changeLines(changes: Change[]): string[] {
 	);
 }
 
-async function ask(question: string): Promise<boolean> {
+export async function ask(question: string): Promise<boolean> {
 	const rl = readline.createInterface({
 		input: process.stdin,
 		output: process.stdout,

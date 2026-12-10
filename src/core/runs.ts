@@ -154,7 +154,7 @@ function canonical(p: string): string {
 	// Windows and macOS file names are case-insensitive; Linux ones are not.
 	return process.platform === "linux" ? slashed : slashed.toLowerCase();
 }
-const samePath = (a: string, b: string) => canonical(a) === canonical(b);
+export const samePath = (a: string, b: string) => canonical(a) === canonical(b);
 
 export type Verdict =
 	| { action: "remove"; staleLock: boolean }
