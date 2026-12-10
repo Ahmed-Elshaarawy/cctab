@@ -5,6 +5,7 @@ import { localDateTime, rangeFromArgs } from "../utils/dates.js";
 import { baseName } from "../utils/format.js";
 import { type Column, renderTable } from "../utils/table.js";
 import { registerSessionsExport } from "./sessions-export.js";
+import { registerSessionsSearch } from "./sessions-search.js";
 import {
 	sessionCost,
 	sessionJson,
@@ -59,6 +60,7 @@ In the subcommands, <session> is "last", an id or its first characters, or part 
 		});
 	registerSessionsShow(cmd);
 	registerSessionsExport(cmd);
+	registerSessionsSearch(cmd);
 }
 
 export async function runSessionsList(

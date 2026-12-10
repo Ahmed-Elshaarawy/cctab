@@ -1,0 +1,11 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`cctab sessions search > groups matches by session with highlighted snippets 1`] = `
+"Fixture session alpha · alpha · 2026-12-01 00:13 · 11111111
+  Claude I'll start by reading the login test.
+  You    Here is a screenshot of the failing login test
+  You    Please fix the flaky login test in the auth module
+  … 1 more match
+
+4 matching messages in 1 session. Open one: cctab sessions show <id>"
+`;

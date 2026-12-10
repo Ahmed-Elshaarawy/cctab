@@ -223,23 +223,41 @@ export function mayHoldConversation(line: string): boolean {
 }
 
 /** Streams a transcript's conversation in file order. Repeated records (same uuid) appear once. */
-export async function* readTranscript(
+/**
+ * Entries per line with the byte offset after it, for incremental readers.
+ * `seen` dedups repeated records (pass the same set across calls on one file).
+ */
+export async function* readTranscriptLines(
 	path: string,
 	start = 0,
-): AsyncGenerator<TranscriptEntry> {
-	const seen = new Set<string>();
-	for await (const { line } of readLines(path, start)) {
-		if (!mayHoldConversation(line)) continue;
+	seen = new Set<string>(),
+): AsyncGenerator<{ entries: TranscriptEntry[]; end: number }> {
+	for await (const { line, end } of readLines(path, start)) {
+		if (!mayHoldConversation(line)) {
+			yield { entries: [], end };
+			continue;
+		}
 		let r: unknown;
 		try {
 			r = JSON.parse(line);
 		} catch {
+			yield { entries: [], end };
 			continue;
 		}
+		const entries: TranscriptEntry[] = [];
 		for (const e of recordEntries(r)) {
 			if (seen.has(e.uuid)) continue;
 			seen.add(e.uuid);
-			yield e;
+			entries.push(e);
 		}
+		yield { entries, end };
 	}
+}
+
+export async function* readTranscript(
+	path: string,
+	start = 0,
+): AsyncGenerator<TranscriptEntry> {
+	for await (const { entries } of readTranscriptLines(path, start))
+		yield* entries;
 }
