@@ -9,11 +9,14 @@ import type {
 	LogFile,
 	PromptRecord,
 	ReportedUsage,
+	ToolUse,
 	UsageEvent,
 } from "./types.js";
 
 export type ParsedLine =
-	| { kind: "usage"; event: UsageEvent }
+	| { kind: "usage"; event: UsageEvent; uses: ToolUse[] }
+	/** Slash commands the user ran (counted as skill uses by doctor). */
+	| { kind: "uses"; uses: ToolUse[] }
 	| { kind: "title"; sessionId: string; title: string }
 	| { kind: "cost-state"; reported: ReportedUsage[] }
 	/** Something the user typed (not tool output or injected text): counted per session. */
@@ -24,6 +27,50 @@ export type ParsedLine =
 	| { kind: "invalid"; reason: string };
 
 const IGNORED: ParsedLine = { kind: "ignored" };
+
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec =>
+	typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Tool calls in an assistant record, with the skill or subagent they start. Names only. */
+export function toolUses(
+	raw: unknown,
+	sessionId: string,
+	timestamp: number,
+): ToolUse[] {
+	const message = isRec(raw) && isRec(raw.message) ? raw.message : null;
+	if (!message || !Array.isArray(message.content)) return [];
+	const out: ToolUse[] = [];
+	for (const b of message.content) {
+		if (
+			!isRec(b) ||
+			b.type !== "tool_use" ||
+			typeof b.id !== "string" ||
+			typeof b.name !== "string"
+		)
+			continue;
+		const base = { id: b.id, sessionId, timestamp };
+		out.push({ ...base, kind: "tool", name: b.name });
+		const input = isRec(b.input) ? b.input : {};
+		if (b.name === "Skill" && typeof input.skill === "string" && input.skill)
+			out.push({
+				...base,
+				kind: "skill",
+				name: input.skill.replace(/^\//, ""),
+			});
+		if (b.name === "Agent" || b.name === "Task")
+			// Without a type, Claude Code starts its general-purpose agent.
+			out.push({
+				...base,
+				kind: "agent",
+				name:
+					typeof input.subagent_type === "string" && input.subagent_type
+						? input.subagent_type
+						: "general-purpose",
+			});
+	}
+	return out;
+}
 const SYNTHETIC_MODEL = "<synthetic>";
 
 /**
@@ -57,9 +104,22 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 
 	if (type === "user") {
 		const [entry] = userEntries(raw as Record<string, unknown>);
-		if (entry?.kind !== "prompt") return IGNORED;
 		const r = raw as Record<string, unknown>;
 		const s = (v: unknown) => (typeof v === "string" && v ? v : null);
+		if (entry?.kind === "command" && entry.name.startsWith("/"))
+			return {
+				kind: "uses",
+				uses: [
+					{
+						id: entry.uuid,
+						sessionId: s(r.sessionId) ?? s(r.session_id) ?? file.sessionId,
+						timestamp: entry.ts,
+						kind: "skill",
+						name: entry.name.slice(1),
+					},
+				],
+			};
+		if (entry?.kind !== "prompt") return IGNORED;
 		return {
 			kind: "prompt",
 			prompt: {
@@ -87,6 +147,7 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 		const w5m = u.cache_creation
 			? (u.cache_creation.ephemeral_5m_input_tokens ?? 0)
 			: u.cache_creation_input_tokens;
+		const sessionId = rec.sessionId ?? rec.session_id ?? file.sessionId;
 		const msgId = rec.message.id;
 		const key = msgId
 			? rec.requestId
@@ -97,7 +158,7 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 			kind: "usage",
 			event: {
 				key,
-				sessionId: rec.sessionId ?? rec.session_id ?? file.sessionId,
+				sessionId,
 				timestamp: ts,
 				model: rec.message.model,
 				project: rec.cwd || file.projectDir,
@@ -112,6 +173,7 @@ export function parseLine(line: string, file: LogFile): ParsedLine {
 				webSearchRequests: u.server_tool_use?.web_search_requests ?? 0,
 				fast: u.speed === "fast",
 			},
+			uses: toolUses(raw, sessionId, ts),
 		};
 	}
 	if (type === "cost-state") {

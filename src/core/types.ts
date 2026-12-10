@@ -48,6 +48,17 @@ export interface PromptRecord {
 	isSidechain: boolean;
 }
 
+/** One use of a tool, skill, or subagent (names only: inputs are never stored). */
+export interface ToolUse {
+	/** tool_use block id, or the record uuid for a slash command. */
+	id: string;
+	sessionId: string;
+	timestamp: number;
+	/** tool: any tool call (incl. MCP) · skill: Skill call or /command · agent: subagent launch. */
+	kind: "tool" | "skill" | "agent";
+	name: string;
+}
+
 /** A session log file found on disk. */
 export interface LogFile {
 	path: string;

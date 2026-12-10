@@ -8,7 +8,7 @@ import { reconcileSessions } from "./reconcile.js";
 import type { UsageEvent } from "./types.js";
 
 /** Bump when the schema OR parsing rules change: the cache is then rebuilt from the logs. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** The index for a Claude Code folder (default: $CLAUDE_CONFIG_DIR or ~/.claude). */
 export const defaultDbPath = (claudeDir: string = resolveClaudeDir()): string =>
@@ -71,6 +71,17 @@ CREATE TABLE IF NOT EXISTS prompts (
 	PRIMARY KEY (session_id, uuid)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS prompts_session ON prompts (session_id, is_sidechain, ts);
+-- Tool calls, Skill uses, subagent launches, slash commands: names only, for doctor.
+CREATE TABLE IF NOT EXISTS tool_uses (
+	file_id INTEGER NOT NULL,
+	id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	name TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	ts INTEGER NOT NULL,
+	PRIMARY KEY (file_id, id, kind)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS tool_uses_ts ON tool_uses (ts, kind, name, session_id);
 -- Claude Code's own totals (cost-state records): one row per session, process start, and model.
 CREATE TABLE IF NOT EXISTS reported (
 	session_id TEXT NOT NULL,
@@ -98,7 +109,7 @@ export function openDb(dbPath = defaultDbPath()): Database {
 	const version = readVersion(db);
 	if (version !== null && version !== SCHEMA_VERSION) {
 		db.exec(
-			"DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS reported; DROP TABLE IF EXISTS prompts;",
+			"DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS reported; DROP TABLE IF EXISTS prompts; DROP TABLE IF EXISTS tool_uses;",
 		);
 	}
 	db.exec(SCHEMA);

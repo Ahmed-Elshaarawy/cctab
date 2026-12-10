@@ -14,7 +14,7 @@ import { resolveClaudeDir } from "../core/paths.js";
 import { resolveSession, sessionFiles } from "../core/sessions.js";
 import { readStartup, type StartupProfile } from "../core/startup.js";
 import { countUsage } from "../core/usage-of.js";
-import { cErr, c as pc } from "../utils/colors.js";
+import { c as pc } from "../utils/colors.js";
 import { localDateTime } from "../utils/dates.js";
 import { baseName } from "../utils/format.js";
 import { type Column, renderTable } from "../utils/table.js";
@@ -172,17 +172,10 @@ export async function analyze(
 			"No session with a response found yet. Use Claude Code once, then run cctab doctor.",
 		);
 
-	const files = discoverLogFiles(claudeDir);
-	const progress = !opts.json && process.stderr.isTTY;
-	if (progress)
-		process.stderr.write(cErr.dim(`Reading ${days} days of sessions…`));
-	const t0 = Date.now();
-	const usage = await countUsage(files, now - days * 86_400_000, now);
-	if (progress) process.stderr.write("\r\x1b[2K");
-	if (opts.verbose)
-		process.stderr.write(
-			cErr.dim(`usage scan: ${files.length} files in ${Date.now() - t0} ms\n`),
-		);
+	// The usage index records tool, skill, and subagent uses: one query, after a quick update.
+	const usage = await withIndex(opts, (db) =>
+		countUsage(db, now - days * 86_400_000, now),
+	);
 
 	const report = buildReport({ profile, config, usage, days });
 	const memoryFiles = profile.items

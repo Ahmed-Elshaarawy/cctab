@@ -9,7 +9,7 @@ import {
 } from "./parser.js";
 import { eventCost } from "./pricing.js";
 import { reconcileSessions } from "./reconcile.js";
-import type { LogFile } from "./types.js";
+import type { LogFile, ToolUse } from "./types.js";
 
 export interface IndexResult {
 	filesSeen: number;
@@ -50,6 +50,14 @@ export async function updateIndex(
 		RETURNING id`);
 	const deleteFileEvents = db.prepare("DELETE FROM events WHERE file_id = ?");
 	const deleteFilePrompts = db.prepare("DELETE FROM prompts WHERE file_id = ?");
+	const deleteFileUses = db.prepare("DELETE FROM tool_uses WHERE file_id = ?");
+	const insertUse = db.prepare(
+		"INSERT OR IGNORE INTO tool_uses (file_id, id, kind, name, session_id, ts) VALUES (?, ?, ?, ?, ?, ?)",
+	);
+	const addUses = (fileId: number, uses: ToolUse[]) => {
+		for (const u of uses)
+			insertUse.run(fileId, u.id, u.kind, u.name, u.sessionId, u.timestamp);
+	};
 	const insertPrompt = db.prepare(
 		"INSERT OR IGNORE INTO prompts (uuid, file_id, session_id, ts, cwd, git_branch, is_sidechain) VALUES (?, ?, ?, ?, ?, ?, ?)",
 	);
@@ -111,6 +119,7 @@ export async function updateIndex(
 			if (rewritten) {
 				deleteFileEvents.run(id);
 				deleteFilePrompts.run(id);
+				deleteFileUses.run(id);
 			}
 
 			for await (const { line, end } of readLines(file.path, start)) {
@@ -139,6 +148,9 @@ export async function updateIndex(
 						eventCost(e),
 					);
 					newEvents += Number(r.changes);
+					addUses(id, p.uses);
+				} else if (p.kind === "uses") {
+					addUses(id, p.uses);
 				} else if (p.kind === "prompt") {
 					const q = p.prompt;
 					insertPrompt.run(
