@@ -154,7 +154,7 @@ Your conversation text is only read when you ask for it:
   removes it.
 - `cctab ui` serves the same data on 127.0.0.1 only, behind a per-run key, and changes nothing.
 - `cctab run` starts Claude Code itself (`claude -p`) and reads its progress and cost from it. It
-  keeps a list of its runs (task, folders, branches, cost) in cctab's config folder (`runs.json`).
+  keeps a list of its runs (task, folders, branches, cost) in cctab's config folder (`runs/`).
 - `cctab doctor` reads only names and sizes from a transcript's start, plus names of the tools,
   skills, and agents you used. It reads your settings, and writes `settings.json` only with `--fix`
   after you confirm.
