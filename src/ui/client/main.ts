@@ -2,6 +2,7 @@ import "./style.css";
 import { ApiError } from "./api.js";
 import { hideTip } from "./charts.js";
 import { costsView } from "./costs.js";
+import { doctorView } from "./doctor.js";
 import { fill, h } from "./dom.js";
 import { sessionsView, sessionView } from "./sessions.js";
 
@@ -17,8 +18,7 @@ const TABS: { id: string; label: string; view: View }[] = [
 	{
 		id: "doctor",
 		label: "Doctor",
-		view: async (root) =>
-			fill(root, h("p", { class: "muted" }, "Coming next.")),
+		view: doctorView,
 	},
 ];
 
