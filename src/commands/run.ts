@@ -226,7 +226,7 @@ const STATUS_COLOR: Record<ItemStatus, (s: string) => string> = {
 	"over-budget": pc.yellow,
 };
 
-interface Live {
+export interface Live {
 	item: RunItem;
 	reader: StreamReader;
 	child: ChildProcess | null;
@@ -349,12 +349,13 @@ export async function startRun(o: RunOptions): Promise<Run> {
 	const live = run.items.map((item) => launch(o, item, claude));
 	saveRun(run); // with the claude pids
 
+	const table = new LiveTable(out, live);
 	let stopping = false;
 	const onSigint = () => {
 		if (!stopping) {
 			stopping = true;
-			out.write(
-				`\n${pc.yellow("Stopping:")} each run ends its current step. Ctrl+C again to end them now.\n`,
+			table.note(
+				`${pc.yellow("Stopping:")} each run ends its current step. Ctrl+C again to end them now.`,
 			);
 			// The terminal sends Ctrl+C to the runs too (same process group / console): no need
 			// to forward it, and a second SIGINT would make Claude Code quit at once.
@@ -362,7 +363,6 @@ export async function startRun(o: RunOptions): Promise<Run> {
 	};
 	process.on("SIGINT", onSigint);
 
-	const table = new LiveTable(out, live);
 	const timer = setInterval(() => table.draw(), 500);
 	try {
 		await Promise.all(
@@ -480,7 +480,7 @@ function finish(run: Run, l: Live, stopping: boolean): void {
 	}
 }
 
-class LiveTable {
+export class LiveTable {
 	private drawn = 0;
 	constructor(
 		private out: NodeJS.WritableStream & { isTTY?: boolean; columns?: number },
@@ -488,6 +488,13 @@ class LiveTable {
 	) {}
 
 	private shown = new Map<number, string>();
+
+	/** A message under the table that the next redraw must not erase: the table restarts below it. */
+	note(text: string): void {
+		// "^C" from the terminal sits at the cursor: start on a fresh line.
+		this.out.write(`\n${text}\n`);
+		this.drawn = 0;
+	}
 
 	draw(final = false): void {
 		const rows = this.live.map((l) => this.row(l));

@@ -218,3 +218,41 @@ describe("finding: two cctab processes saving at once", () => {
 		expect(fs.readdirSync(dir).sort()).toEqual(["aaaaaa.json", "bbbbbb.json"]);
 	});
 });
+
+describe("Ctrl+C message in a terminal", () => {
+	it("isn't erased by the next redraw of the live table", async () => {
+		const { LiveTable } = await import("../src/commands/run.js");
+		const { StreamReader } = await import("../src/core/stream.js");
+		let text = "";
+		const out = Object.assign(new PassThrough(), { isTTY: true, columns: 100 });
+		out.on("data", (d) => {
+			text += d;
+		});
+		const item = {
+			n: 1,
+			path: "p",
+			branch: "cctab/x-1",
+			sessionId: "s",
+			status: "running" as const,
+			costUSD: 0,
+			turns: 0,
+			startedAt: Date.now(),
+		};
+		const table = new LiveTable(out, [
+			{
+				item,
+				reader: new StreamReader(),
+				child: null,
+				stderr: [],
+				exited: Promise.resolve(),
+			},
+		]);
+		table.draw();
+		table.note("Stopping: test");
+		const before = text.length;
+		table.draw();
+		// The redraw after the note must not move the cursor up over it.
+		expect(text.slice(before)).not.toContain("\x1b[1A");
+		expect(text).toContain("Stopping: test");
+	});
+});
