@@ -9,6 +9,12 @@
 npm install -g cctab && cctab statusline install
 ```
 
+On Windows PowerShell 5.1 (the default before PowerShell 7), `&&` is a syntax error. Use `;` instead:
+
+```powershell
+npm install -g cctab; cctab statusline install
+```
+
 That's it. Your Claude Code statusline now shows the model, context used, this session's cost,
 and today's cost across every session:
 
@@ -286,6 +292,11 @@ rules that keep cctab private and accurate. How Claude Code's logs work is docum
 [docs/log-format.md](docs/log-format.md).
 
 If cctab saves you money or time, a ⭐ on GitHub helps other Claude Code users find it.
+
+### Contributors
+
+- [@Ahmed-Elshaarawy](https://github.com/Ahmed-Elshaarawy): creator and maintainer
+- [Claude](https://claude.com/claude-code) (Anthropic): co-author of every commit, through Claude Code
 
 ## License
 
